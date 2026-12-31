@@ -7,30 +7,60 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Gym {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  name          String
+  ownerName     String   @default("")
+  phone         String   @default("")
+  upiId         String   @default("")
+  timezone      String   @default("Asia/Kolkata")
+  currency      String   @default("INR")
+  country       String   @default("IN")
+  trialDays     Int      @default(7)
+  kitchenOn     Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  users         User[]
+}
+
 model User {
-  id           String         @id @default(cuid())
-  name         String
-  phone        String         @unique
-  email        String?        @unique
-  passwordHash String
-  role         String         @default("MEMBER")
-  age          Int?
-  heightCm     Int?
-  weightKg     Float?
-  goal         String         @default("HEALTH")
-  level        String         @default("BEGINNER")
-  injuries     String         @default("")
-  motto        String         @default("")
-  weeklyGoal   Int            @default(3)
-  createdAt    DateTime       @default(now())
-  membership   Membership?
-  logs         WorkoutLog[]
-  weights      WeightLog[]
-  appointments Appointment[]
-  payments     Payment[]
-  checkins     CheckIn[]
-  plans        WorkoutPlan[]
-  orders       KitchenOrder[]
+  id              String         @id @default(cuid())
+  gymId           String?
+  gym             Gym?           @relation(fields: [gymId], references: [id])
+  name            String
+  phone           String         @unique
+  email           String?        @unique
+  passwordHash    String
+  role            String         @default("MEMBER")
+  gender          String         @default("")
+  age             Int?
+  heightCm        Int?
+  weightKg        Float?
+  goal            String         @default("HEALTH")
+  level           String         @default("BEGINNER")
+  injuries        String         @default("")
+  motto           String         @default("")
+  weeklyGoal      Int            @default(3)
+  photoUrl        String         @default("")
+  foodPref        String         @default("")
+  restrictions    String         @default("")
+  budgetInr       Int?
+  isDemo          Boolean        @default(false)
+  active          Boolean        @default(true)
+  membershipCode  String?        @unique
+  trainerId       String?
+  aiShareProgress Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  membership      Membership?
+  logs            WorkoutLog[]
+  weights         WeightLog[]
+  appointments    Appointment[]
+  payments        Payment[]
+  checkins        CheckIn[]
+  plans           WorkoutPlan[]
+  orders          KitchenOrder[]
+  waterLogs       WaterLog[]
+  memories        AiMemory[]
 }
 
 model Membership {
@@ -38,6 +68,7 @@ model Membership {
   userId      String    @unique
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   status      String    @default("TRIAL")
+  tier        String    @default("TRIAL")
   planId      String?
   plan        Plan?     @relation(fields: [planId], references: [id])
   trialEndsAt DateTime?
@@ -55,42 +86,74 @@ model Plan {
   priceInr    Int
   active      Boolean      @default(true)
   sort        Int          @default(0)
+  tier        String       @default("MONTHLY")
+  benefitsEn  String       @default("")
   memberships Membership[]
   payments    Payment[]
 }
 
 model Equipment {
-  id           String             @id @default(cuid())
-  slug         String             @unique
-  nameEn       String
-  nameTe       String
-  musclesEn    String
-  musclesTe    String
-  cuesEn       String
-  cuesTe       String
-  photo        String
-  videoUrl     String
-  videoTitle   String
-  videoChannel String
-  category     String
-  sort         Int                @default(0)
-  exercises    WorkoutExercise[]
-  logs         WorkoutLog[]
+  id              String            @id @default(cuid())
+  slug            String            @unique
+  nameEn          String
+  nameTe          String
+  musclesEn       String
+  musclesTe       String
+  cuesEn          String
+  cuesTe          String
+  photo           String
+  videoUrl        String
+  videoTitle      String
+  videoChannel    String
+  category        String
+  sort            Int               @default(0)
+  purposeEn       String            @default("")
+  purposeTe       String            @default("")
+  beginnerEn      String            @default("")
+  intermediateEn  String            @default("")
+  advancedEn      String            @default("")
+  setsReps        String            @default("")
+  mistakesEn      String            @default("")
+  safetyEn        String            @default("")
+  exercises       WorkoutExercise[]
+  logs            WorkoutLog[]
+}
+
+model Exercise {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  nameEn        String
+  nameTe        String
+  equipmentSlug String   @default("")
+  musclesEn     String   @default("")
+  startEn       String   @default("")
+  moveEn        String   @default("")
+  finishEn      String   @default("")
+  viewNote      String   @default("")
+  breathingEn   String   @default("")
+  postureEn     String   @default("")
+  mistakesEn    String   @default("")
+  safetyEn      String   @default("")
+  demoUrl       String   @default("")
+  demoSource    String   @default("")
+  demoLicense   String   @default("")
+  demoStatus    String   @default("placeholder")
+  sort          Int      @default(0)
 }
 
 model WorkoutPlan {
-  id        String       @id @default(cuid())
-  userId    String?
-  user      User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  isTemplate Boolean     @default(false)
-  level     String
-  goal      String?
-  nameEn    String
-  nameTe    String
-  summaryEn String       @default("")
-  summaryTe String       @default("")
-  createdAt DateTime     @default(now())
-  days      WorkoutDay[]
+  id         String       @id @default(cuid())
+  userId     String?
+  user       User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isTemplate Boolean      @default(false)
+  level      String
+  goal       String?
+  nameEn     String
+  nameTe     String
+  summaryEn  String       @default("")
+  summaryTe  String       @default("")
+  createdAt  DateTime     @default(now())
+  days       WorkoutDay[]
 }
 
 model WorkoutDay {
@@ -104,20 +167,20 @@ model WorkoutDay {
 }
 
 model WorkoutExercise {
-  id          String     @id @default(cuid())
-  dayId       String
-  day         WorkoutDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
-  equipmentId String?
-  equipment   Equipment? @relation(fields: [equipmentId], references: [id])
-  nameEn      String
-  nameTe      String
-  sets        Int
-  reps        String
-  restSec     Int        @default(60)
-  order       Int
-  videoUrl    String     @default("")
-  videoTitle  String     @default("")
-  videoChannel String    @default("")
+  id           String     @id @default(cuid())
+  dayId        String
+  day          WorkoutDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  equipmentId  String?
+  equipment    Equipment? @relation(fields: [equipmentId], references: [id])
+  nameEn       String
+  nameTe       String
+  sets         Int
+  reps         String
+  restSec      Int        @default(60)
+  order        Int
+  videoUrl     String     @default("")
+  videoTitle   String     @default("")
+  videoChannel String     @default("")
 }
 
 model WorkoutLog {
@@ -143,6 +206,14 @@ model WeightLog {
   loggedAt DateTime @default(now())
 }
 
+model WaterLog {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ml       Int
+  loggedAt DateTime @default(now())
+}
+
 model Appointment {
   id        String   @id @default(cuid())
   userId    String
@@ -155,17 +226,19 @@ model Appointment {
 }
 
 model Payment {
-  id          String    @id @default(cuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  planId      String?
-  plan        Plan?     @relation(fields: [planId], references: [id])
-  amountInr   Int
-  method      String
-  status      String    @default("PENDING")
-  note        String    @default("")
-  createdAt   DateTime  @default(now())
-  confirmedAt DateTime?
+  id                 String    @id @default(cuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId             String?
+  plan               Plan?     @relation(fields: [planId], references: [id])
+  amountInr          Int
+  method             String
+  status             String    @default("PENDING")
+  note               String    @default("")
+  razorpayOrderId    String    @default("")
+  razorpayPaymentId  String    @default("")
+  createdAt          DateTime  @default(now())
+  confirmedAt        DateTime?
 }
 
 model CheckIn {
@@ -178,24 +251,24 @@ model CheckIn {
 }
 
 model KitchenOrder {
-  id           String   @id @default(cuid())
-  userId       String?
-  user         User?    @relation(fields: [userId], references: [id])
-  name         String
-  phone        String
-  address      String   @default("")
-  fulfillment  String
-  forDate      DateTime
-  items        Json
-  subtotalInr  Int
-  discountInr  Int
-  totalInr     Int
-  wantSample   Boolean  @default(false)
-  firstOrder   Boolean  @default(false)
-  prebook      Boolean  @default(false)
-  note         String   @default("")
-  status       String   @default("NEW")
-  createdAt    DateTime @default(now())
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id])
+  name        String
+  phone       String
+  address     String   @default("")
+  fulfillment String
+  forDate     DateTime
+  items       Json
+  subtotalInr Int
+  discountInr Int
+  totalInr    Int
+  wantSample  Boolean  @default(false)
+  firstOrder  Boolean  @default(false)
+  prebook     Boolean  @default(false)
+  note        String   @default("")
+  status      String   @default("NEW")
+  createdAt   DateTime @default(now())
 }
 
 model Notification {
@@ -213,4 +286,32 @@ model Notification {
 model Setting {
   key   String @id
   value String
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String   @default("")
+  action    String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model ReminderLog {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String
+  channel   String
+  status    String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([userId, kind, channel])
+}
+
+model AiMemory {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note      String
+  createdAt DateTime @default(now())
 }

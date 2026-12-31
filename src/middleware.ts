@@ -20,7 +20,13 @@ export async function middleware(request: NextRequest) {
     url.searchParams.set("next", request.nextUrl.pathname);
     return NextResponse.redirect(url);
   }
-  if (request.nextUrl.pathname.startsWith("/admin") && role !== "ADMIN") {
+  if (request.nextUrl.pathname.startsWith("/admin") && role !== "ADMIN" && role !== "GYM_ADMIN" && role !== "SUPER_ADMIN") {
+    const url = request.nextUrl.clone();
+    url.pathname = role === "TRAINER" ? "/trainer" : "/app";
+    return NextResponse.redirect(url);
+  }
+
+  if (request.nextUrl.pathname.startsWith("/trainer") && role !== "TRAINER" && role !== "ADMIN" && role !== "GYM_ADMIN" && role !== "SUPER_ADMIN") {
     const url = request.nextUrl.clone();
     url.pathname = "/app";
     return NextResponse.redirect(url);
@@ -28,4 +34,4 @@ export async function middleware(request: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/app/:path*", "/admin/:path*"] };
+export const config = { matcher: ["/app/:path*", "/admin/:path*", "/trainer/:path*"] };

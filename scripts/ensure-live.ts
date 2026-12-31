@@ -1,0 +1,91 @@
+import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
+
+const prisma = new PrismaClient();
+
+const DEMO_EMAILS = [
+  "admin@lagym.in",
+  "ravi@lagym.in",
+  "kiran@lagym.in",
+  "lakshmi@lagym.in",
+  "suresh@lagym.in",
+  "anil@lagym.in",
+  "kavitha@lagym.in",
+  "venkat@lagym.in",
+  "swathi@lagym.in",
+  "divya@lagym.in",
+  "naveen@lagym.in",
+  "super@lagym.in",
+  "trainer@lagym.in",
+];
+
+async function main() {
+  const gym = await prisma.gym.upsert({
+    where: { slug: "la-gym" },
+    update: {},
+    create: {
+      slug: "la-gym",
+      name: "La Gym",
+      ownerName: "Prasanna Kumar",
+      phone: "8374833118",
+      upiId: "8374833118@ybl",
+      trialDays: 10,
+      kitchenOn: true,
+    },
+  });
+
+  await prisma.user.updateMany({ where: { gymId: null }, data: { gymId: gym.id } });
+  await prisma.user.updateMany({ where: { email: { in: DEMO_EMAILS } }, data: { isDemo: true } });
+  await prisma.user.updateMany({ where: { role: "ADMIN" }, data: { role: "GYM_ADMIN" } });
+
+  const users = await prisma.user.findMany({ where: { membershipCode: null } });
+  for (const user of users) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { membershipCode: `LG-${user.phone}` },
+    });
+  }
+
+  const superHash = await bcrypt.hash("lagym-super", 10);
+  const trainerHash = await bcrypt.hash("lagym-trainer", 10);
+  await prisma.user.upsert({
+    where: { email: "super@lagym.in" },
+    update: { isDemo: true, role: "SUPER_ADMIN", gymId: gym.id },
+    create: {
+      gymId: gym.id,
+      name: "SMARTFIT Super Admin",
+      phone: "9000001000",
+      email: "super@lagym.in",
+      passwordHash: superHash,
+      role: "SUPER_ADMIN",
+      isDemo: true,
+      membershipCode: "LG-SUPER",
+    },
+  });
+  await prisma.user.upsert({
+    where: { email: "trainer@lagym.in" },
+    update: { isDemo: true, role: "TRAINER", gymId: gym.id },
+    create: {
+      gymId: gym.id,
+      name: "Anita Trainer",
+      phone: "9000001001",
+      email: "trainer@lagym.in",
+      passwordHash: trainerHash,
+      role: "TRAINER",
+      isDemo: true,
+      membershipCode: "LG-TRAINER",
+      gender: "FEMALE",
+    },
+  });
+
+  console.log("Live gym tenant is ready. Existing members were kept.");
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

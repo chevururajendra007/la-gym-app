@@ -5,14 +5,14 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: "#0b0a08",
-        panel: "#14110e",
-        card: "#1c1814",
-        line: "#3a3126",
-        gold: "#e4b15a",
-        gold2: "#f6e3c0",
-        cream: "#f7f1e6",
-        mute: "#b6a894",
+        ink: "#0a0a0a",
+        panel: "#121212",
+        card: "#171717",
+        line: "#2c2c2c",
+        gold: "#ff6a1a",
+        gold2: "#ffd2b8",
+        cream: "#f6f6f4",
+        mute: "#b3b3ad",
         good: "#8fd0a8",
         bad: "#e07a5f",
         leaf: "#12382c",

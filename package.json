@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "node scripts/prepare-demo.mjs && next build",
+    "db:ensure": "tsx scripts/ensure-live.ts",
+    "db:export": "tsx scripts/export-db.ts",
     "start": "next start",
     "lint": "next lint",
     "db:push": "prisma db push",

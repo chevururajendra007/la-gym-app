@@ -25,7 +25,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </form>
         <div className="card mt-6 p-4 text-sm">
           <p className="font-bold">{tx(lang, "Demo", "డెమో")}</p>
-          <p className="mt-1">Admin · admin@lagym.in · lagym-admin</p>
+          <p className="mt-1">Super Admin · super@lagym.in · lagym-super</p>
+          <p>Gym Admin · admin@lagym.in · lagym-admin</p>
+          <p>Trainer · trainer@lagym.in · lagym-trainer</p>
           <p>Member · ravi@lagym.in · lagym-member</p>
           <p>{tx(lang, "Trial over", "ట్రయల్ అయిపోయింది")} · kiran@lagym.in · lagym-member</p>
         </div>

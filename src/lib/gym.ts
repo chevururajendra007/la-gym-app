@@ -107,7 +107,7 @@ export function membershipAccess(m: {
   trialEndsAt: Date | null;
   endDate: Date | null;
 } | null, role: string): Access {
-  if (role === "ADMIN") return "full";
+  if (role === "ADMIN" || role === "GYM_ADMIN" || role === "SUPER_ADMIN" || role === "TRAINER") return "full";
   if (!m) return "paywall";
   const now = Date.now();
   if (m.status === "FROZEN") return "frozen";

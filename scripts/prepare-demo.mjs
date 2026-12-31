@@ -28,6 +28,12 @@ const run = (command, args, extraEnv = {}) => {
 };
 
 run("npx", ["prisma", "generate"]);
+
+const databaseUrl = process.env.DATABASE_URL || "";
+if (databaseUrl.startsWith("postgres")) {
+  run("npx", ["prisma", "db", "push", "--skip-generate"]);
+  run("npx", ["tsx", "scripts/ensure-live.ts"]);
+}
 run("npx", ["prisma", "generate", "--schema", "prisma/schema.sqlite.prisma"]);
 
 for (const file of [demoDb, `${demoDb}-journal`, `${demoDb}-wal`, `${demoDb}-shm`]) {

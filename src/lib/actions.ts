@@ -7,6 +7,7 @@ import { buildPersonal } from "./catalog";
 import { claimPayment, extendMembership, notify } from "./coach/tools";
 import { prisma } from "./db";
 import { addMonths, kolkataParts, normalizePhone, waLink, zonedDate } from "./gym";
+import { homeForRole } from "./roles";
 import { KITCHEN, orderMessage, quoteLines } from "./kitchen";
 import { saveBuiltPlan } from "./plans";
 import { getSettings } from "./settings";
@@ -25,11 +26,11 @@ export async function loginAction(formData: FormData) {
       OR: [{ email: ident.toLowerCase() }, ...(phone ? [{ phone }] : [])],
     },
   });
-  if (!user || !(await checkPassword(password, user.passwordHash))) {
+  if (!user || !user.active || !(await checkPassword(password, user.passwordHash))) {
     redirect("/login?error=1");
   }
   await setSessionCookie(await signSession({ uid: user.id, role: user.role, name: user.name }));
-  redirect(safeNext(formData.get("next"), user.role === "ADMIN" ? "/admin" : "/app"));
+  redirect(safeNext(formData.get("next"), homeForRole(user.role)));
 }
 
 export async function logoutAction() {
@@ -48,18 +49,23 @@ export async function signupAction(formData: FormData) {
     where: { OR: [{ phone }, ...(emailRaw ? [{ email: emailRaw }] : [])] },
   });
   if (exists) redirect("/signup?error=exists");
+  const gym = await prisma.gym.findUnique({ where: { slug: "la-gym" } });
+  const trialDays = gym?.trialDays && gym.trialDays > 0 ? gym.trialDays : 10;
   const user = await prisma.user.create({
     data: {
+      gymId: gym?.id,
       name,
       phone,
       email: emailRaw || null,
       passwordHash: await hashPassword(password),
       role: "MEMBER",
+      membershipCode: `LG-${phone}`,
       goal: ["FAT_LOSS", "MUSCLE", "STRENGTH", "HEALTH"].includes(goal) ? goal : "HEALTH",
       membership: {
         create: {
           status: "TRIAL",
-          trialEndsAt: new Date(Date.now() + 10 * 86400000),
+          tier: "TRIAL",
+          trialEndsAt: new Date(Date.now() + trialDays * 86400000),
         },
       },
     },
@@ -446,6 +452,15 @@ export async function markAlertsAction() {
   await requireAdmin();
   await prisma.notification.updateMany({ data: { read: true } });
   redirect("/admin/notifications");
+}
+
+export async function logWaterAction(formData: FormData) {
+  const user = await requireUser();
+  const ml = Number(formData.get("ml") || 250);
+  if (!Number.isFinite(ml) || ml < 50 || ml > 2000) redirect("/app");
+  await prisma.waterLog.create({ data: { userId: user.id, ml: Math.round(ml) } });
+  revalidatePath("/app");
+  redirect("/app");
 }
 
 export async function kitchenStatusAction(formData: FormData) {

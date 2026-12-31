@@ -9,6 +9,11 @@ function days(n: number) {
 }
 
 async function main() {
+  await prisma.aiMemory.deleteMany();
+  await prisma.waterLog.deleteMany();
+  await prisma.reminderLog.deleteMany();
+  await prisma.auditLog.deleteMany();
+  await prisma.exercise.deleteMany();
   await prisma.workoutLog.deleteMany();
   await prisma.workoutExercise.deleteMany();
   await prisma.workoutDay.deleteMany();
@@ -24,6 +29,19 @@ async function main() {
   await prisma.equipment.deleteMany();
   await prisma.plan.deleteMany();
   await prisma.setting.deleteMany();
+  await prisma.gym.deleteMany();
+
+  const gym = await prisma.gym.create({
+    data: {
+      slug: "la-gym",
+      name: "La Gym",
+      ownerName: "Prasanna Kumar",
+      phone: "8374833118",
+      upiId: "8374833118@ybl",
+      trialDays: 10,
+      kitchenOn: true,
+    },
+  });
 
   await prisma.setting.createMany({
     data: [
@@ -74,12 +92,42 @@ async function main() {
 
   const admin = await prisma.user.create({
     data: {
+      gymId: gym.id,
       name: "Prasanna Kumar",
       phone: "8374833118",
       email: "admin@lagym.in",
       passwordHash: passwordAdmin,
-      role: "ADMIN",
+      role: "GYM_ADMIN",
+      isDemo: true,
+      membershipCode: "LG-ADMIN",
       motto: "Open the door. Train well.",
+    },
+  });
+
+  await prisma.user.create({
+    data: {
+      gymId: gym.id,
+      name: "SMARTFIT Super Admin",
+      phone: "9000001000",
+      email: "super@lagym.in",
+      passwordHash: await bcrypt.hash("lagym-super", 10),
+      role: "SUPER_ADMIN",
+      isDemo: true,
+      membershipCode: "LG-SUPER",
+    },
+  });
+
+  await prisma.user.create({
+    data: {
+      gymId: gym.id,
+      name: "Anita Trainer",
+      phone: "9000001001",
+      email: "trainer@lagym.in",
+      passwordHash: await bcrypt.hash("lagym-trainer", 10),
+      role: "TRAINER",
+      isDemo: true,
+      membershipCode: "LG-TRAINER",
+      gender: "FEMALE",
     },
   });
 
@@ -103,6 +151,11 @@ async function main() {
   }) {
     return prisma.user.create({
       data: {
+        gymId: gym.id,
+        isDemo: true,
+        membershipCode: `LG-${input.phone.slice(-4)}`,
+        gender: input.name.endsWith("Devi") || input.name.startsWith("Lakshmi") || input.name.startsWith("Kavitha") || input.name.startsWith("Swathi") || input.name.startsWith("Divya") ? "FEMALE" : "MALE",
+        foodPref: "NONVEG",
         name: input.name,
         phone: input.phone,
         email: input.email,

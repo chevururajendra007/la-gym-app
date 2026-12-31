@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
+import { homeForRole, isAdminRole } from "./roles";
 
 const COOKIE = "lagym_session";
 
@@ -73,7 +74,19 @@ export async function requireUser() {
 
 export async function requireAdmin() {
   const user = await requireUser();
-  if (user.role !== "ADMIN") redirect("/app");
+  if (!isAdminRole(user.role)) redirect(homeForRole(user.role));
+  return user;
+}
+
+export async function requireTrainer() {
+  const user = await requireUser();
+  if (user.role !== "TRAINER" && !isAdminRole(user.role)) redirect("/app");
+  return user;
+}
+
+export async function requireSuperAdmin() {
+  const user = await requireAdmin();
+  if (user.role !== "SUPER_ADMIN") redirect("/admin");
   return user;
 }
 
