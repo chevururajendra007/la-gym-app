@@ -1,0 +1,141 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  background: #0b0a08;
+  color: #f7f1e6;
+  font-family: var(--font-outfit), var(--font-telugu), sans-serif;
+}
+
+body::before {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  background-image: radial-gradient(rgba(228, 177, 90, 0.05) 0.6px, transparent 0.6px);
+  background-size: 3px 3px;
+  mask-image: linear-gradient(to bottom, black, transparent 70%);
+  z-index: 0;
+}
+
+a,
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid #e4b15a;
+  outline-offset: 3px;
+}
+
+.gym-bg {
+  background:
+    radial-gradient(900px 420px at 100% -10%, rgba(228, 177, 90, 0.18), transparent 55%),
+    radial-gradient(700px 380px at -10% 10%, rgba(228, 177, 90, 0.07), transparent 50%),
+    #0b0a08;
+}
+
+.kitchen-bg {
+  background:
+    radial-gradient(800px 320px at 100% 0%, rgba(239, 108, 26, 0.18), transparent 50%),
+    linear-gradient(180deg, #12382c 0%, #0c241c 40%, #fff8ef 40%);
+  color: #14241c;
+}
+
+.card {
+  background: #1c1814;
+  border: 1px solid rgba(228, 177, 90, 0.22);
+  border-radius: 1.25rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 1rem;
+  font-weight: 650;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.btn-gold {
+  background: #e4b15a;
+  color: #1a1208;
+}
+
+.btn-gold:hover {
+  background: #f0c27a;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: #f7f1e6;
+  border: 1px solid rgba(228, 177, 90, 0.4);
+}
+
+.btn-leaf {
+  background: #ef6c1a;
+  color: #1a0d05;
+}
+
+.btn-leaf:hover {
+  background: #ff8534;
+}
+
+.field {
+  width: 100%;
+  min-height: 3rem;
+  border-radius: 0.9rem;
+  border: 1px solid #3a3126;
+  background: #100e0c;
+  color: #f7f1e6;
+  padding: 0.7rem 0.9rem;
+  font-size: 1rem;
+}
+
+.kitchen-bg .field {
+  background: white;
+  color: #14241c;
+  border-color: #c9d5cc;
+}
+
+.label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.92rem;
+  color: #b6a894;
+}
+
+.kitchen-bg .label {
+  color: #3d5348;
+}
+
+.nav-item {
+  display: flex;
+  min-height: 3.25rem;
+  min-width: 3.25rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: #b6a894;
+}
+
+.nav-item[aria-current="page"] {
+  color: #e4b15a;
+}

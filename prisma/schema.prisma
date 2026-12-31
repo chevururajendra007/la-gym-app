@@ -1,0 +1,216 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String         @id @default(cuid())
+  name         String
+  phone        String         @unique
+  email        String?        @unique
+  passwordHash String
+  role         String         @default("MEMBER")
+  age          Int?
+  heightCm     Int?
+  weightKg     Float?
+  goal         String         @default("HEALTH")
+  level        String         @default("BEGINNER")
+  injuries     String         @default("")
+  motto        String         @default("")
+  weeklyGoal   Int            @default(3)
+  createdAt    DateTime       @default(now())
+  membership   Membership?
+  logs         WorkoutLog[]
+  weights      WeightLog[]
+  appointments Appointment[]
+  payments     Payment[]
+  checkins     CheckIn[]
+  plans        WorkoutPlan[]
+  orders       KitchenOrder[]
+}
+
+model Membership {
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      String    @default("TRIAL")
+  planId      String?
+  plan        Plan?     @relation(fields: [planId], references: [id])
+  trialEndsAt DateTime?
+  startDate   DateTime?
+  endDate     DateTime?
+  note        String    @default("")
+}
+
+model Plan {
+  id          String       @id @default(cuid())
+  slug        String       @unique
+  nameEn      String
+  nameTe      String
+  months      Int
+  priceInr    Int
+  active      Boolean      @default(true)
+  sort        Int          @default(0)
+  memberships Membership[]
+  payments    Payment[]
+}
+
+model Equipment {
+  id           String             @id @default(cuid())
+  slug         String             @unique
+  nameEn       String
+  nameTe       String
+  musclesEn    String
+  musclesTe    String
+  cuesEn       String
+  cuesTe       String
+  photo        String
+  videoUrl     String
+  videoTitle   String
+  videoChannel String
+  category     String
+  sort         Int                @default(0)
+  exercises    WorkoutExercise[]
+  logs         WorkoutLog[]
+}
+
+model WorkoutPlan {
+  id        String       @id @default(cuid())
+  userId    String?
+  user      User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isTemplate Boolean     @default(false)
+  level     String
+  goal      String?
+  nameEn    String
+  nameTe    String
+  summaryEn String       @default("")
+  summaryTe String       @default("")
+  createdAt DateTime     @default(now())
+  days      WorkoutDay[]
+}
+
+model WorkoutDay {
+  id        String            @id @default(cuid())
+  planId    String
+  plan      WorkoutPlan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+  order     Int
+  nameEn    String
+  nameTe    String
+  exercises WorkoutExercise[]
+}
+
+model WorkoutExercise {
+  id          String     @id @default(cuid())
+  dayId       String
+  day         WorkoutDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  equipmentId String?
+  equipment   Equipment? @relation(fields: [equipmentId], references: [id])
+  nameEn      String
+  nameTe      String
+  sets        Int
+  reps        String
+  restSec     Int        @default(60)
+  order       Int
+  videoUrl    String     @default("")
+  videoTitle  String     @default("")
+  videoChannel String    @default("")
+}
+
+model WorkoutLog {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  equipmentId String?
+  equipment   Equipment? @relation(fields: [equipmentId], references: [id])
+  nameEn      String
+  nameTe      String     @default("")
+  sets        Int
+  reps        Int
+  weightKg    Float      @default(0)
+  source      String     @default("app")
+  performedAt DateTime   @default(now())
+}
+
+model WeightLog {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weightKg Float
+  loggedAt DateTime @default(now())
+}
+
+model Appointment {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  whenAt    DateTime
+  note      String   @default("")
+  status    String   @default("PENDING")
+  createdAt DateTime @default(now())
+}
+
+model Payment {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId      String?
+  plan        Plan?     @relation(fields: [planId], references: [id])
+  amountInr   Int
+  method      String
+  status      String    @default("PENDING")
+  note        String    @default("")
+  createdAt   DateTime  @default(now())
+  confirmedAt DateTime?
+}
+
+model CheckIn {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  at     DateTime @default(now())
+
+  @@index([at])
+}
+
+model KitchenOrder {
+  id           String   @id @default(cuid())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id])
+  name         String
+  phone        String
+  address      String   @default("")
+  fulfillment  String
+  forDate      DateTime
+  items        Json
+  subtotalInr  Int
+  discountInr  Int
+  totalInr     Int
+  wantSample   Boolean  @default(false)
+  firstOrder   Boolean  @default(false)
+  prebook      Boolean  @default(false)
+  note         String   @default("")
+  status       String   @default("NEW")
+  createdAt    DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  type      String
+  titleEn   String
+  titleTe   String
+  bodyEn    String
+  bodyTe    String
+  href      String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Setting {
+  key   String @id
+  value String
+}
