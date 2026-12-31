@@ -18,7 +18,8 @@ import { canUseDiet, tierOf } from "./tiers";
 import { memberPlan } from "./plans";
 import { KITCHEN, orderMessage, quoteLines } from "./kitchen";
 import { pricedMenu } from "./menu";
-import { formId, formText } from "./validate";
+import { appointmentSchema, dietPlanSchema, formId, formText, parseForm, profileSchema, recipeSchema, signupSchema, workoutLogSchema } from "./validate";
+import { z } from "zod";
 import { saveBuiltPlan } from "./plans";
 import { getSettings } from "./settings";
 
@@ -50,13 +51,14 @@ export async function logoutAction() {
 }
 
 export async function signupAction(formData: FormData) {
-  const name = String(formData.get("name") || "").trim();
-  const phone = normalizePhone(String(formData.get("phone") || ""));
-  const emailRaw = String(formData.get("email") || "").trim().toLowerCase();
-  const password = String(formData.get("password") || "");
-  const goal = String(formData.get("goal") || "HEALTH");
-  const planChoice = String(formData.get("planChoice") || "TRIAL");
-  if (name.length < 2 || !phone || password.length < 6) redirect("/signup?error=1");
+  const input = parseForm(formData, signupSchema, "/signup?error=1");
+  const name = input.name;
+  const phone = normalizePhone(input.phone);
+  const emailRaw = (input.email || "").toLowerCase();
+  const password = input.password;
+  const goal = input.goal ?? "HEALTH";
+  const planChoice = input.planChoice ?? "TRIAL";
+  if (!phone) redirect("/signup?error=1");
   const exists = await prisma.user.findFirst({
     where: { OR: [{ phone }, ...(emailRaw ? [{ email: emailRaw }] : [])] },
   });
@@ -90,25 +92,26 @@ export async function signupAction(formData: FormData) {
 
 export async function updateProfileAction(formData: FormData) {
   const user = await requireUser();
-  const weight = Number(formData.get("weightKg"));
-  const height = Number(formData.get("heightCm"));
-  const age = Number(formData.get("age"));
-  const weeklyGoal = Number(formData.get("weeklyGoal"));
+  const input = parseForm(formData, profileSchema, "/app/profile?error=1");
+  const weight = Number(input.weightKg);
+  const height = Number(input.heightCm);
+  const age = Number(input.age);
+  const weeklyGoal = Number(input.weeklyGoal);
   const data = {
-    name: String(formData.get("name") || user.name).trim() || user.name,
+    name: input.name || user.name,
     age: Number.isFinite(age) && age > 0 ? Math.round(age) : null,
     heightCm: Number.isFinite(height) && height > 0 ? Math.round(height) : null,
     weightKg: Number.isFinite(weight) && weight > 0 ? weight : null,
-    goal: String(formData.get("goal") || user.goal),
-    level: String(formData.get("level") || user.level),
-    injuries: String(formData.get("injuries") || "").slice(0, 400),
-    motto: String(formData.get("motto") || "").slice(0, 160),
+    goal: input.goal,
+    level: input.level,
+    injuries: (input.injuries ?? "").slice(0, 400),
+    motto: (input.motto ?? "").slice(0, 160),
     weeklyGoal: [2, 3, 4, 5].includes(weeklyGoal) ? weeklyGoal : 3,
-    gender: ["MALE", "FEMALE", "OTHER"].includes(String(formData.get("gender") || "")) ? String(formData.get("gender")) : user.gender,
-    foodPref: ["VEG", "EGG", "NONVEG"].includes(String(formData.get("foodPref") || "")) ? String(formData.get("foodPref")) : user.foodPref,
-    restrictions: String(formData.get("restrictions") || "").slice(0, 300),
-    budgetInr: Number(formData.get("budgetInr")) > 0 ? Math.round(Number(formData.get("budgetInr"))) : null,
-    aiShareProgress: formData.get("aiShareProgress") === "on",
+    gender: ["MALE", "FEMALE", "OTHER"].includes(input.gender ?? "") ? input.gender! : user.gender,
+    foodPref: ["VEG", "EGG", "NONVEG"].includes(input.foodPref ?? "") ? input.foodPref! : user.foodPref,
+    restrictions: (input.restrictions ?? "").slice(0, 300),
+    budgetInr: Number(input.budgetInr) > 0 ? Math.round(Number(input.budgetInr)) : null,
+    aiShareProgress: input.aiShareProgress === "on",
   };
   await prisma.user.update({ where: { id: user.id }, data });
   if (data.weightKg && data.weightKg !== user.weightKg) {
@@ -120,9 +123,14 @@ export async function updateProfileAction(formData: FormData) {
 
 export async function changePasswordAction(formData: FormData) {
   const user = await requireUser();
-  const next = String(formData.get("nextPassword") || "");
-  const current = String(formData.get("current") || "");
-  if (next.length < 6 || !(await checkPassword(current, user.passwordHash))) {
+  const parsed = z.object({ current: z.string().min(1).max(120), nextPassword: z.string().min(6).max(120) }).safeParse({
+    current: String(formData.get("current") || ""),
+    nextPassword: String(formData.get("nextPassword") || ""),
+  });
+  if (!parsed.success) redirect("/app/profile?error=password");
+  const next = parsed.data.nextPassword;
+  const current = parsed.data.current;
+  if (!(await checkPassword(current, user.passwordHash))) {
     redirect("/app/profile?error=password");
   }
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(next) } });
@@ -145,13 +153,8 @@ export async function generatePlanAction() {
 
 export async function logWorkoutAction(formData: FormData) {
   const user = await requireUser();
-  const sets = Number(formData.get("sets"));
-  const reps = Number(formData.get("reps"));
-  const weightKg = Number(formData.get("weightKg") || 0);
-  const nameEn = String(formData.get("nameEn") || "Workout").slice(0, 80);
-  const nameTe = String(formData.get("nameTe") || "").slice(0, 80);
-  const equipmentId = String(formData.get("equipmentId") || "");
-  if (sets < 1 || reps < 1) redirect("/app/track?error=1");
+  const input = parseForm(formData, workoutLogSchema, "/app/track?error=1");
+  const { sets, reps, weightKg, nameEn, nameTe, equipmentId } = input;
   await prisma.workoutLog.create({
     data: {
       userId: user.id,
@@ -179,15 +182,15 @@ export async function checkInAction() {
 
 export async function requestAppointmentAction(formData: FormData) {
   const user = await requireUser();
-  const date = String(formData.get("date") || "");
-  const time = String(formData.get("time") || "");
-  const type = String(formData.get("type") || "VISIT") === "PT" ? "PT" : "VISIT";
+  const input = parseForm(formData, appointmentSchema, "/app/appointments?error=1");
+  const date = input.date;
+  const time = input.time;
+  const type = input.type ?? "VISIT";
+  const note = input.note ?? "";
   if (type === "PT") {
     const { canBookTrainer, tierOf } = await import("./tiers");
     if (!canBookTrainer(tierOf(user.membership, user.role))) redirect("/app/appointments?error=premium");
   }
-  const note = String(formData.get("note") || "").slice(0, 400);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) redirect("/app/appointments?error=1");
   const whenAt = zonedDate(date, time);
   await prisma.appointment.create({
     data: { userId: user.id, type, whenAt, note, status: "PENDING" },
@@ -207,29 +210,41 @@ export async function requestAppointmentAction(formData: FormData) {
 
 export async function claimPaidAction(formData: FormData) {
   const user = await requireUser();
-  const planId = String(formData.get("planId") || "");
+  const planId = formId(formData, "planId");
   const result = await claimPayment(user.id, planId);
   if (!result.ok) redirect("/plans?error=1");
   redirect("/app/pay?pending=1");
 }
 
 export async function placeOrderAction(formData: FormData) {
-  const raw = String(formData.get("lines") || "[]");
-  let lines: { id: string; qty: number }[] = [];
-  try {
-    const parsed = JSON.parse(raw) as { id: string; qty: number }[];
-    if (Array.isArray(parsed)) lines = parsed;
-  } catch {
-    lines = [];
-  }
-  const name = String(formData.get("name") || "").trim();
-  const phone = normalizePhone(String(formData.get("phone") || ""));
-  const address = String(formData.get("address") || "").slice(0, 300);
-  const fulfillment = String(formData.get("fulfillment") || "TAKEAWAY") === "DELIVERY" ? "DELIVERY" : "TAKEAWAY";
-  const forDate = String(formData.get("forDate") || kolkataParts().date);
-  const note = String(formData.get("note") || "").slice(0, 300);
+  const order = z.object({
+    name: z.string().trim().min(2).max(80),
+    phone: z.string().trim().min(10).max(20),
+    address: z.string().max(300).optional().default(""),
+    fulfillment: z.enum(["DELIVERY", "TAKEAWAY"]).default("TAKEAWAY"),
+    forDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    note: z.string().max(300).optional().default(""),
+  }).safeParse({
+    name: String(formData.get("name") || ""),
+    phone: String(formData.get("phone") || ""),
+    address: String(formData.get("address") || ""),
+    fulfillment: String(formData.get("fulfillment") || "TAKEAWAY"),
+    forDate: String(formData.get("forDate") || kolkataParts().date),
+    note: String(formData.get("note") || ""),
+  });
+  if (!order.success) redirect("/kitchen/cart?error=1");
+  const linesParsed = z.array(z.object({ id: z.string().min(1), qty: z.number().int().min(1).max(20) })).max(20).safeParse(
+    (() => { try { return JSON.parse(String(formData.get("lines") || "[]")); } catch { return null; } })(),
+  );
+  const lines = linesParsed.success ? linesParsed.data : [];
+  const name = order.data.name;
+  const phone = normalizePhone(order.data.phone);
+  const address = order.data.address;
+  const fulfillment = order.data.fulfillment;
+  const forDate = order.data.forDate;
+  const note = order.data.note;
   const wantSample = formData.get("sample") === "on";
-  if (name.length < 2 || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(forDate)) redirect("/kitchen/cart?error=1");
+  if (!phone) redirect("/kitchen/cart?error=1");
   const user = await currentUser();
   const prior = await prisma.kitchenOrder.count({ where: { phone, status: { not: "CANCELLED" } } });
   const prebook = forDate > kolkataParts().date;
@@ -287,14 +302,25 @@ export async function placeOrderAction(formData: FormData) {
 
 export async function addMemberAction(formData: FormData) {
   await requireAdmin();
-  const name = String(formData.get("name") || "").trim();
-  const phone = normalizePhone(String(formData.get("phone") || ""));
-  const emailRaw = String(formData.get("email") || "").trim().toLowerCase();
-  if (name.length < 2 || !phone) redirect("/admin/members/new?error=1");
+  const added = z.object({
+    name: z.string().trim().min(2).max(80),
+    phone: z.string().trim().min(10).max(20),
+    email: z.string().trim().max(120).optional().default(""),
+    planId: z.string().max(80).optional().default(""),
+    goal: z.string().max(20).optional().default("HEALTH"),
+    level: z.string().max(20).optional().default("BEGINNER"),
+    age: z.string().optional().default(""),
+    method: z.string().max(20).optional().default("CASH"),
+  }).safeParse(Object.fromEntries([...formData.entries()].filter(([, value]) => typeof value === "string")));
+  if (!added.success) redirect("/admin/members/new?error=1");
+  const name = added.data.name;
+  const phone = normalizePhone(added.data.phone);
+  const emailRaw = added.data.email.toLowerCase();
+  if (!phone) redirect("/admin/members/new?error=1");
   const password = `gym${phone.slice(-4)}`;
   const exists = await prisma.user.findFirst({ where: { OR: [{ phone }, ...(emailRaw ? [{ email: emailRaw }] : [])] } });
   if (exists) redirect("/admin/members/new?error=exists");
-  const planId = String(formData.get("planId") || "");
+  const planId = added.data.planId;
   const user = await prisma.user.create({
     data: {
       name,
@@ -302,9 +328,9 @@ export async function addMemberAction(formData: FormData) {
       email: emailRaw || null,
       passwordHash: await hashPassword(password),
       role: "MEMBER",
-      goal: String(formData.get("goal") || "HEALTH"),
-      level: String(formData.get("level") || "BEGINNER"),
-      age: Number(formData.get("age")) || null,
+      goal: added.data.goal,
+      level: added.data.level,
+      age: Number(added.data.age) || null,
       membership: {
         create: {
           status: planId ? "ACTIVE" : "TRIAL",
@@ -322,14 +348,14 @@ export async function addMemberAction(formData: FormData) {
       const end = addMonths(new Date(), plan.months);
       await prisma.membership.update({
         where: { userId: user.id },
-        data: { status: "ACTIVE", planId, startDate: new Date(), endDate: end },
+        data: { status: "ACTIVE", tier: plan.tier === "PREMIUM" ? "PREMIUM" : "MONTHLY", planId, startDate: new Date(), endDate: end },
       });
       await prisma.payment.create({
         data: {
           userId: user.id,
           planId,
           amountInr: plan.priceInr,
-          method: String(formData.get("method") || "CASH"),
+          method: added.data.method,
           status: "CONFIRMED",
           note: "Walk-in",
           confirmedAt: new Date(),
@@ -342,11 +368,13 @@ export async function addMemberAction(formData: FormData) {
 
 export async function updateMemberAction(formData: FormData) {
   await requireAdmin();
-  const id = String(formData.get("id") || "");
+  const id = formId(formData);
+  const name = z.string().trim().min(1).max(80).safeParse(String(formData.get("name") || ""));
+  if (!name.success) redirect(`/admin/members/${id}?error=1`);
   await prisma.user.update({
     where: { id },
     data: {
-      name: String(formData.get("name") || "").trim(),
+      name: name.data,
       age: Number(formData.get("age")) || null,
       heightCm: Number(formData.get("heightCm")) || null,
       weightKg: Number(formData.get("weightKg")) || null,
@@ -362,30 +390,44 @@ export async function updateMemberAction(formData: FormData) {
 
 export async function membershipStatusAction(formData: FormData) {
   await requireAdmin();
-  const userId = String(formData.get("userId") || "");
-  const status = String(formData.get("status") || "");
-  if (!["FROZEN", "CANCELLED", "ACTIVE", "TRIAL"].includes(status)) redirect("/admin/members");
-  await prisma.membership.update({ where: { userId }, data: { status } });
+  const userId = formId(formData, "userId");
+  const status = z.enum(["FROZEN", "CANCELLED", "ACTIVE", "TRIAL", "FREE"]).safeParse(String(formData.get("status") || ""));
+  if (!status.success) redirect("/admin/members");
+  await prisma.membership.update({ where: { userId }, data: { status: status.data, tier: status.data === "FREE" ? "FREE" : status.data === "TRIAL" ? "TRIAL" : undefined } });
   revalidatePath("/admin/members");
   redirect(`/admin/members/${userId}`);
 }
 
 export async function manualFeeAction(formData: FormData) {
   await requireAdmin();
-  const userId = String(formData.get("userId") || "");
-  const planId = String(formData.get("planId") || "");
-  const method = String(formData.get("method") || "CASH");
+  const fee = z.object({
+    userId: z.string().min(1),
+    planId: z.string().min(1),
+    method: z.enum(["CASH", "UPI", "PHONEPE"]).default("CASH"),
+    amountInr: z.string().optional().default(""),
+    note: z.string().max(200).optional().default("Desk"),
+  }).safeParse({
+    userId: String(formData.get("userId") || ""),
+    planId: String(formData.get("planId") || ""),
+    method: String(formData.get("method") || "CASH"),
+    amountInr: String(formData.get("amountInr") || ""),
+    note: String(formData.get("note") || "Desk"),
+  });
+  if (!fee.success) redirect("/admin/fees?error=1");
+  const userId = fee.data.userId;
+  const planId = fee.data.planId;
+  const method = fee.data.method;
   const plan = await prisma.plan.findUnique({ where: { id: planId } });
   if (!plan) redirect("/admin/fees?error=1");
-  const amount = Number(formData.get("amountInr") || plan.priceInr);
+  const amount = Number(fee.data.amountInr || plan.priceInr);
   await prisma.payment.create({
     data: {
       userId,
       planId,
       amountInr: Math.round(amount),
-      method: ["CASH", "UPI", "PHONEPE"].includes(method) ? method : "CASH",
+      method,
       status: "CONFIRMED",
-      note: String(formData.get("note") || "Desk"),
+      note: fee.data.note,
       confirmedAt: new Date(),
     },
   });
@@ -396,11 +438,12 @@ export async function manualFeeAction(formData: FormData) {
 
 export async function confirmPaymentAction(formData: FormData) {
   await requireAdmin();
-  const id = String(formData.get("id") || "");
-  const decision = String(formData.get("decision") || "");
+  const id = formId(formData);
+  const decision = z.enum(["confirm", "reject"]).safeParse(String(formData.get("decision") || ""));
+  if (!decision.success) redirect("/admin/fees");
   const payment = await prisma.payment.findUnique({ where: { id } });
   if (!payment) redirect("/admin/fees");
-  if (decision === "confirm") {
+  if (decision.data === "confirm") {
     await prisma.payment.update({ where: { id }, data: { status: "CONFIRMED", confirmedAt: new Date() } });
     if (payment.planId) await extendMembership(payment.userId, payment.planId);
   } else {
@@ -412,10 +455,10 @@ export async function confirmPaymentAction(formData: FormData) {
 
 export async function appointmentDecisionAction(formData: FormData) {
   await requireAdmin();
-  const id = String(formData.get("id") || "");
-  const status = String(formData.get("status") || "");
-  if (!["ACCEPTED", "DECLINED"].includes(status)) redirect("/admin/appointments");
-  await prisma.appointment.update({ where: { id }, data: { status } });
+  const id = formId(formData);
+  const status = z.enum(["ACCEPTED", "DECLINED"]).safeParse(String(formData.get("status") || ""));
+  if (!status.success) redirect("/admin/appointments");
+  await prisma.appointment.update({ where: { id }, data: { status: status.data } });
   revalidatePath("/admin/appointments");
   redirect("/admin/appointments");
 }
@@ -443,13 +486,13 @@ export async function saveEquipmentAction(formData: FormData) {
 
 export async function savePlanAction(formData: FormData) {
   await requireAdmin();
-  const id = String(formData.get("id") || "");
+  const id = formId(formData);
+  const nameEn = z.string().trim().min(1).max(80).safeParse(String(formData.get("nameEn") || ""));
+  const nameTe = z.string().trim().max(80).safeParse(String(formData.get("nameTe") || ""));
+  if (!nameEn.success || !nameTe.success) redirect("/admin/plans?error=1");
   await prisma.workoutPlan.update({
     where: { id },
-    data: {
-      nameEn: String(formData.get("nameEn") || ""),
-      nameTe: String(formData.get("nameTe") || ""),
-    },
+    data: { nameEn: nameEn.data, nameTe: nameTe.data },
   });
   revalidatePath("/admin/plans");
   redirect("/admin/plans?saved=1");
@@ -479,10 +522,10 @@ export async function markAlertsAction() {
 
 export async function saveExerciseDemoAction(formData: FormData) {
   await requireAdmin();
-  const id = String(formData.get("id") || "");
-  const demoUrl = String(formData.get("demoUrl") || "").trim();
-  const demoSource = String(formData.get("demoSource") || "").trim();
-  const demoLicense = String(formData.get("demoLicense") || "").trim();
+  const id = formId(formData);
+  const demoUrl = z.string().trim().max(400).parse(String(formData.get("demoUrl") || ""));
+  const demoSource = z.string().trim().max(200).parse(String(formData.get("demoSource") || ""));
+  const demoLicense = z.string().trim().max(80).parse(String(formData.get("demoLicense") || ""));
   if (demoUrl.includes("youtube.com") || demoUrl.includes("youtu.be")) redirect("/admin/exercises?error=youtube");
   const licensed = Boolean(demoUrl && demoSource && demoLicense);
   await prisma.exercise.update({
@@ -501,18 +544,18 @@ export async function saveExerciseDemoAction(formData: FormData) {
 
 export async function logWaterAction(formData: FormData) {
   const user = await requireUser();
-  const ml = Number(formData.get("ml") || 250);
-  if (!Number.isFinite(ml) || ml < 50 || ml > 2000) redirect("/app");
-  await prisma.waterLog.create({ data: { userId: user.id, ml: Math.round(ml) } });
+  const ml = z.coerce.number().min(50).max(2000).safeParse(formData.get("ml") || 250);
+  if (!ml.success) redirect("/app");
+  await prisma.waterLog.create({ data: { userId: user.id, ml: Math.round(ml.data) } });
   revalidatePath("/app");
   redirect("/app");
 }
 
 export async function logProteinAction(formData: FormData) {
   const user = await requireUser();
-  const grams = Number(formData.get("grams") || 0);
-  if (!Number.isFinite(grams) || grams < 1 || grams > 200) redirect("/app/progress");
-  await prisma.proteinLog.create({ data: { userId: user.id, grams: Math.round(grams) } });
+  const grams = z.coerce.number().int().min(1).max(200).safeParse(formData.get("grams") || 0);
+  if (!grams.success) redirect("/app/progress");
+  await prisma.proteinLog.create({ data: { userId: user.id, grams: grams.data } });
   redirect("/app/progress");
 }
 
@@ -528,7 +571,7 @@ export async function uploadProfilePhotoAction(formData: FormData) {
 
 export async function deleteMemoryAction(formData: FormData) {
   const user = await requireUser();
-  const id = String(formData.get("id") || "");
+  const id = formId(formData);
   await prisma.aiMemory.deleteMany({ where: { id, userId: user.id } });
   redirect("/app/memory");
 }
@@ -553,19 +596,20 @@ export async function generateDietAction() {
 
 export async function sendFeedbackAction(formData: FormData) {
   const user = await requireUser();
-  const body = String(formData.get("body") || "").trim().slice(0, 500);
-  if (body.length < 3) redirect("/app/profile?error=feedback");
-  await prisma.feedback.create({ data: { userId: user.id, body } });
+  const body = z.string().trim().min(3).max(500).safeParse(String(formData.get("body") || ""));
+  if (!body.success) redirect("/app/profile?error=feedback");
+  await prisma.feedback.create({ data: { userId: user.id, body: body.data } });
   redirect("/app/profile?saved=1");
 }
 
 export async function setMemberActiveAction(formData: FormData) {
   const admin = await requireAdmin();
-  const id = String(formData.get("id") || "");
-  const active = String(formData.get("active") || "") === "1";
-  await prisma.user.update({ where: { id }, data: { active } });
-  if (!active) await prisma.membership.updateMany({ where: { userId: id }, data: { status: "FROZEN" } });
-  await audit(admin.id, active ? "member.activate" : "member.deactivate", id);
+  const id = formId(formData);
+  const active = z.enum(["0", "1"]).parse(String(formData.get("active") || ""));
+  const isActive = active === "1";
+  await prisma.user.update({ where: { id }, data: { active: isActive } });
+  if (!isActive) await prisma.membership.updateMany({ where: { userId: id }, data: { status: "FROZEN" } });
+  await audit(admin.id, isActive ? "member.activate" : "member.deactivate", id);
   redirect(`/admin/members/${id}`);
 }
 
@@ -614,7 +658,7 @@ export async function createEquipmentAction(formData: FormData) {
 
 export async function deleteEquipmentAction(formData: FormData) {
   const admin = await requireAdmin();
-  const id = String(formData.get("id") || "");
+  const id = formId(formData);
   await prisma.workoutExercise.updateMany({ where: { equipmentId: id }, data: { equipmentId: null } });
   await prisma.workoutLog.updateMany({ where: { equipmentId: id }, data: { equipmentId: null } });
   await prisma.equipment.delete({ where: { id } });
@@ -625,7 +669,7 @@ export async function deleteEquipmentAction(formData: FormData) {
 export async function uploadEquipmentPhotoAction(formData: FormData) {
   const admin = await requireAdmin();
   if (!storageReady()) redirect("/admin/equipment?error=storage");
-  const id = String(formData.get("id") || "");
+  const id = formId(formData);
   const file = formData.get("photo");
   if (!(file instanceof File) || !file.type.startsWith("image/")) redirect(`/admin/equipment/${id}?error=photo`);
   const url = await storeUpload(file, "equipment");
@@ -637,7 +681,7 @@ export async function uploadEquipmentPhotoAction(formData: FormData) {
 export async function uploadExerciseVideoAction(formData: FormData) {
   const admin = await requireAdmin();
   if (!storageReady()) redirect("/admin/exercises?error=storage");
-  const id = String(formData.get("id") || "");
+  const id = formId(formData);
   const file = formData.get("video");
   const source = String(formData.get("demoSource") || "").trim();
   const license = String(formData.get("demoLicense") || "").trim();
@@ -653,7 +697,7 @@ export async function uploadExerciseVideoAction(formData: FormData) {
 
 export async function savePlanConfigAction(formData: FormData) {
   const admin = await requireAdmin();
-  const id = String(formData.get("id") || "");
+  const id = formId(formData);
   await prisma.plan.update({
     where: { id },
     data: {
@@ -674,8 +718,9 @@ export async function savePlanConfigAction(formData: FormData) {
 
 export async function assignTrainerAction(formData: FormData) {
   const admin = await requireAdmin();
-  const userId = String(formData.get("userId") || "");
+  const userId = formId(formData, "userId");
   const trainerId = String(formData.get("trainerId") || "") || null;
+  if (trainerId) formId(formData, "trainerId");
   await prisma.user.update({ where: { id: userId }, data: { trainerId } });
   await audit(admin.id, "member.trainer", userId);
   redirect(`/admin/members/${userId}`);
@@ -683,7 +728,7 @@ export async function assignTrainerAction(formData: FormData) {
 
 export async function trainerAssignPlanAction(formData: FormData) {
   const trainer = await requireTrainer();
-  const userId = String(formData.get("userId") || "");
+  const userId = formId(formData, "userId");
   const member = await prisma.user.findUnique({ where: { id: userId } });
   if (!member || member.role !== "MEMBER") redirect("/trainer");
   const built = buildPersonal({
@@ -701,11 +746,19 @@ export async function trainerAssignPlanAction(formData: FormData) {
 
 export async function trainerEditExerciseAction(formData: FormData) {
   await requireTrainer();
-  const id = String(formData.get("id") || "");
-  const sets = Math.round(Number(formData.get("sets") || 0));
-  const reps = String(formData.get("reps") || "").trim().slice(0, 20);
-  const instruction = String(formData.get("instruction") || "").trim().slice(0, 400);
-  if (!id || sets < 1 || sets > 12 || !reps) redirect("/trainer");
+  const edit = z.object({
+    id: z.string().min(1),
+    sets: z.coerce.number().int().min(1).max(12),
+    reps: z.string().trim().min(1).max(20),
+    instruction: z.string().trim().max(400).optional().default(""),
+  }).safeParse({
+    id: String(formData.get("id") || ""),
+    sets: String(formData.get("sets") || ""),
+    reps: String(formData.get("reps") || ""),
+    instruction: String(formData.get("instruction") || ""),
+  });
+  if (!edit.success) redirect("/trainer");
+  const { id, sets, reps, instruction } = edit.data;
   const exercise = await prisma.workoutExercise.findUnique({ where: { id }, include: { day: { include: { plan: true } } } });
   if (!exercise?.day.plan.userId) redirect("/trainer");
   await prisma.workoutExercise.update({ where: { id }, data: { sets, reps, instruction } });
@@ -714,28 +767,27 @@ export async function trainerEditExerciseAction(formData: FormData) {
 
 export async function saveRecipeAction(formData: FormData) {
   const admin = await requireAdmin();
-  const id = String(formData.get("id") || "").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-");
-  const nameEn = String(formData.get("nameEn") || "").trim();
-  if (id.length < 2 || nameEn.length < 2) redirect("/admin/nutrition?error=1");
-  let photoUrl = String(formData.get("photoUrl") || "");
+  const recipe = parseForm(formData, recipeSchema, "/admin/nutrition?error=1");
+  const id = recipe.id.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+  let photoUrl = recipe.photoUrl ?? "";
   const file = formData.get("photo");
   if (file instanceof File && file.size > 0) {
     if (!storageReady()) redirect("/admin/nutrition?error=storage");
     photoUrl = await storeUpload(file, "recipes");
   }
   const data = {
-    nameEn,
-    diet: String(formData.get("diet") || "veg"),
-    minutes: Math.max(1, Math.round(Number(formData.get("minutes") || 10))),
-    costInr: Math.max(0, Math.round(Number(formData.get("costInr") || 0))),
-    calories: Math.max(0, Math.round(Number(formData.get("calories") || 0))),
-    protein: Math.max(0, Math.round(Number(formData.get("protein") || 0))),
-    carbs: Math.max(0, Math.round(Number(formData.get("carbs") || 0))),
-    fat: Math.max(0, Math.round(Number(formData.get("fat") || 0))),
-    ingredients: String(formData.get("ingredients") || ""),
-    steps: String(formData.get("steps") || ""),
+    nameEn: recipe.nameEn,
+    diet: recipe.diet ?? "veg",
+    minutes: recipe.minutes ?? 15,
+    costInr: recipe.costInr ?? 40,
+    calories: recipe.calories ?? 0,
+    protein: recipe.protein ?? 0,
+    carbs: recipe.carbs ?? 0,
+    fat: recipe.fat ?? 0,
+    ingredients: recipe.ingredients ?? "",
+    steps: recipe.steps ?? "",
     photoUrl,
-    active: formData.get("active") !== "off",
+    active: recipe.active !== "off",
   };
   await prisma.recipe.upsert({ where: { id }, update: data, create: { id, ...data } });
   await audit(admin.id, "recipe.save", id);
@@ -744,16 +796,40 @@ export async function saveRecipeAction(formData: FormData) {
 
 export async function deleteRecipeAction(formData: FormData) {
   const admin = await requireAdmin();
-  const id = String(formData.get("id") || "");
-  if (id) await prisma.recipe.delete({ where: { id } }).catch(() => undefined);
+  const id = formId(formData);
+  await prisma.recipe.delete({ where: { id } }).catch(() => undefined);
   await audit(admin.id, "recipe.delete", id);
+  redirect("/admin/nutrition");
+}
+
+export async function saveDietPlanAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const input = parseForm(formData, dietPlanSchema, "/admin/nutrition?error=1");
+  const member = await prisma.user.findUnique({ where: { id: input.userId } });
+  if (!member || member.role !== "MEMBER") redirect("/admin/nutrition?error=1");
+  const meals = input.meals.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+    const [slot, name] = line.split(":");
+    return { slot: (slot || "Meal").trim(), name: (name || line).trim(), calories: 0, protein: 0 };
+  });
+  await prisma.dietPlan.create({
+    data: { userId: member.id, title: input.title, body: { meals, totals: { calories: 0, protein: 0, carbs: 0, fat: 0, costInr: 0 } } },
+  });
+  await audit(admin.id, "diet.create", member.id);
+  redirect("/admin/nutrition?saved=1");
+}
+
+export async function deleteDietPlanAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = formId(formData);
+  await prisma.dietPlan.delete({ where: { id } }).catch(() => undefined);
+  await audit(admin.id, "diet.delete", id);
   redirect("/admin/nutrition");
 }
 
 export async function trainerReplyAction(formData: FormData) {
   await requireTrainer();
-  const id = String(formData.get("id") || "");
-  const reply = String(formData.get("reply") || "").trim().slice(0, 500);
+  const id = formId(formData);
+  const reply = z.string().trim().max(500).parse(String(formData.get("reply") || ""));
   if (reply) await prisma.feedback.update({ where: { id }, data: { reply } });
   redirect("/trainer");
 }
@@ -775,10 +851,19 @@ export async function saveReminderSettingsAction(formData: FormData) {
 
 export async function saveMenuPriceAction(formData: FormData) {
   const admin = await requireAdmin();
-  const id = String(formData.get("id") || "");
-  const priceInr = Math.round(Number(formData.get("priceInr") || 0));
-  const nameEn = String(formData.get("nameEn") || id);
-  if (!id || priceInr < 0) redirect("/admin/kitchen?error=price");
+  const price = z.object({
+    id: z.string().min(1).max(80),
+    priceInr: z.coerce.number().int().min(0).max(100000),
+    nameEn: z.string().trim().max(80).optional().default(""),
+  }).safeParse({
+    id: String(formData.get("id") || ""),
+    priceInr: String(formData.get("priceInr") || "0"),
+    nameEn: String(formData.get("nameEn") || ""),
+  });
+  if (!price.success) redirect("/admin/kitchen?error=price");
+  const id = price.data.id;
+  const priceInr = price.data.priceInr;
+  const nameEn = price.data.nameEn || id;
   await prisma.menuPrice.upsert({
     where: { id },
     update: { priceInr, active: formData.get("active") === "on" },
@@ -790,10 +875,10 @@ export async function saveMenuPriceAction(formData: FormData) {
 
 export async function kitchenStatusAction(formData: FormData) {
   await requireAdmin();
-  const id = String(formData.get("id") || "");
-  const status = String(formData.get("status") || "");
-  if (!["SEEN", "DONE", "CANCELLED"].includes(status)) redirect("/admin/kitchen");
-  await prisma.kitchenOrder.update({ where: { id }, data: { status } });
+  const id = formId(formData);
+  const status = z.enum(["SEEN", "DONE", "CANCELLED"]).safeParse(String(formData.get("status") || ""));
+  if (!status.success) redirect("/admin/kitchen");
+  await prisma.kitchenOrder.update({ where: { id }, data: { status: status.data } });
   revalidatePath("/admin/kitchen");
   redirect("/admin/kitchen");
 }

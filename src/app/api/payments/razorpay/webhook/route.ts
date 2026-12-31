@@ -1,7 +1,21 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { extendMembership } from "@/lib/coach/tools";
 import { prisma } from "@/lib/db";
 import { verifyWebhookSignature } from "@/lib/razorpay";
+
+const webhookSchema = z.object({
+  event: z.string().optional(),
+  payload: z.object({
+    payment: z.object({
+      entity: z.object({
+        id: z.string().optional(),
+        order_id: z.string().optional(),
+        status: z.string().optional(),
+      }).optional(),
+    }).optional(),
+  }).optional(),
+});
 
 export async function POST(request: Request) {
   const raw = await request.text();
@@ -9,10 +23,9 @@ export async function POST(request: Request) {
   if (!verifyWebhookSignature(raw, signature)) {
     return NextResponse.json({ error: "Invalid webhook signature." }, { status: 400 });
   }
-  const event = JSON.parse(raw) as {
-    event?: string;
-    payload?: { payment?: { entity?: { id?: string; order_id?: string; status?: string } } };
-  };
+  const parsed = webhookSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) return NextResponse.json({ error: "Invalid webhook body." }, { status: 400 });
+  const event = parsed.data;
   const entity = event.payload?.payment?.entity;
   if (event.event !== "payment.captured" || !entity?.order_id || !entity.id || entity.status !== "captured") {
     return NextResponse.json({ ok: true, ignored: true });
