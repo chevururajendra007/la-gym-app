@@ -19,6 +19,7 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
   return (
     <div className="flex flex-col gap-5">
       <h1 className="text-4xl font-extrabold">{tx(lang, "Fees", "ఫీజులు")}</h1>
+      <p className="text-sm text-mute">Reconciliation: pending claims stay pending until you confirm them. Razorpay payments confirm only after signature verification.</p>
       {query.saved ? <p className="text-good">{tx(lang, "Saved.", "సేవ్ అయింది.")}</p> : null}
       <section>
         <h2 className="text-xl font-bold">{tx(lang, "Waiting for you", "మీ నిర్ధారణ కోసం")}</h2>

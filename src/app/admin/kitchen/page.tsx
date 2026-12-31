@@ -1,4 +1,5 @@
-import { kitchenStatusAction } from "@/lib/actions";
+import { kitchenStatusAction, saveMenuPriceAction } from "@/lib/actions";
+import { MENU } from "@/lib/kitchen";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { formatWhen, inr } from "@/lib/gym";
@@ -14,6 +15,23 @@ export default async function AdminKitchen() {
   return (
     <div className="flex flex-col gap-3">
       <h1 className="text-4xl font-extrabold">Sharvai</h1>
+      <section className="card p-4">
+        <h2 className="font-bold">Menu prices</h2>
+        <ul className="mt-2 flex flex-col gap-2">
+          {MENU.slice(0, 8).map((item) => (
+            <li key={item.id}>
+              <form action={saveMenuPriceAction} className="flex flex-wrap gap-2">
+                <input type="hidden" name="id" value={item.id} />
+                <input type="hidden" name="nameEn" value={item.nameEn} />
+                <span className="min-w-40">{item.nameEn}</span>
+                <input className="field max-w-28" name="priceInr" type="number" defaultValue={item.priceInr} />
+                <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="active" defaultChecked /> Active</label>
+                <button className="btn btn-ghost min-h-10" type="submit">Save</button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      </section>
       {orders.map((order) => {
         const items = Array.isArray(order.items) ? (order.items as Line[]) : [];
         return (

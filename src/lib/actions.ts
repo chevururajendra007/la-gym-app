@@ -8,7 +8,16 @@ import { claimPayment, extendMembership, notify } from "./coach/tools";
 import { prisma } from "./db";
 import { addMonths, kolkataParts, normalizePhone, waLink, zonedDate } from "./gym";
 import { homeForRole } from "./roles";
+import { audit } from "./audit";
+import { rateLimit } from "./rate-limit";
+import { storageReady, storeUpload } from "./storage";
+import { requireSuperAdmin, requireTrainer } from "./auth";
+import { generateDietPlan } from "./diet";
+import { calorieTarget, proteinTarget } from "./nutrition";
+import { canUseDiet, tierOf } from "./tiers";
+import { memberPlan } from "./plans";
 import { KITCHEN, orderMessage, quoteLines } from "./kitchen";
+import { pricedMenu } from "./menu";
 import { saveBuiltPlan } from "./plans";
 import { getSettings } from "./settings";
 
@@ -20,6 +29,7 @@ function safeNext(value: FormDataEntryValue | null, fallback: string) {
 export async function loginAction(formData: FormData) {
   const ident = String(formData.get("ident") || "").trim();
   const password = String(formData.get("password") || "");
+  if (!rateLimit(`login:${ident.toLowerCase()}`, 8, 10 * 60 * 1000)) redirect("/login?error=rate");
   const phone = normalizePhone(ident);
   const user = await prisma.user.findFirst({
     where: {
@@ -90,6 +100,11 @@ export async function updateProfileAction(formData: FormData) {
     injuries: String(formData.get("injuries") || "").slice(0, 400),
     motto: String(formData.get("motto") || "").slice(0, 160),
     weeklyGoal: [2, 3, 4, 5].includes(weeklyGoal) ? weeklyGoal : 3,
+    gender: ["MALE", "FEMALE", "OTHER"].includes(String(formData.get("gender") || "")) ? String(formData.get("gender")) : user.gender,
+    foodPref: ["VEG", "EGG", "NONVEG"].includes(String(formData.get("foodPref") || "")) ? String(formData.get("foodPref")) : user.foodPref,
+    restrictions: String(formData.get("restrictions") || "").slice(0, 300),
+    budgetInr: Number(formData.get("budgetInr")) > 0 ? Math.round(Number(formData.get("budgetInr"))) : null,
+    aiShareProgress: formData.get("aiShareProgress") === "on",
   };
   await prisma.user.update({ where: { id: user.id }, data });
   if (data.weightKg && data.weightKg !== user.weightKg) {
@@ -163,6 +178,10 @@ export async function requestAppointmentAction(formData: FormData) {
   const date = String(formData.get("date") || "");
   const time = String(formData.get("time") || "");
   const type = String(formData.get("type") || "VISIT") === "PT" ? "PT" : "VISIT";
+  if (type === "PT") {
+    const { canBookTrainer, tierOf } = await import("./tiers");
+    if (!canBookTrainer(tierOf(user.membership, user.role))) redirect("/app/appointments?error=premium");
+  }
   const note = String(formData.get("note") || "").slice(0, 400);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) redirect("/app/appointments?error=1");
   const whenAt = zonedDate(date, time);
@@ -210,7 +229,7 @@ export async function placeOrderAction(formData: FormData) {
   const user = await currentUser();
   const prior = await prisma.kitchenOrder.count({ where: { phone, status: { not: "CANCELLED" } } });
   const prebook = forDate > kolkataParts().date;
-  const quote = quoteLines(lines, { firstOrder: prior === 0, prebook });
+  const quote = quoteLines(lines, { firstOrder: prior === 0, prebook }, await pricedMenu());
   if (!quote.items.length) redirect("/kitchen/cart?error=1");
   await prisma.kitchenOrder.create({
     data: {
@@ -483,6 +502,235 @@ export async function logWaterAction(formData: FormData) {
   await prisma.waterLog.create({ data: { userId: user.id, ml: Math.round(ml) } });
   revalidatePath("/app");
   redirect("/app");
+}
+
+export async function logProteinAction(formData: FormData) {
+  const user = await requireUser();
+  const grams = Number(formData.get("grams") || 0);
+  if (!Number.isFinite(grams) || grams < 1 || grams > 200) redirect("/app/progress");
+  await prisma.proteinLog.create({ data: { userId: user.id, grams: Math.round(grams) } });
+  redirect("/app/progress");
+}
+
+export async function uploadProfilePhotoAction(formData: FormData) {
+  const user = await requireUser();
+  if (!storageReady()) redirect("/app/profile?error=storage");
+  const file = formData.get("photo");
+  if (!(file instanceof File) || !file.type.startsWith("image/")) redirect("/app/profile?error=photo");
+  const url = await storeUpload(file, "profiles");
+  await prisma.user.update({ where: { id: user.id }, data: { photoUrl: url } });
+  redirect("/app/profile?saved=1");
+}
+
+export async function deleteMemoryAction(formData: FormData) {
+  const user = await requireUser();
+  const id = String(formData.get("id") || "");
+  await prisma.aiMemory.deleteMany({ where: { id, userId: user.id } });
+  redirect("/app/memory");
+}
+
+export async function generateDietAction() {
+  const user = await requireUser();
+  const tier = tierOf(user.membership, user.role);
+  if (!canUseDiet(tier)) redirect("/app/nutrition?error=tier");
+  const plan = await memberPlan(user.id, user.level);
+  const body = generateDietPlan({
+    foodPref: user.foodPref,
+    goal: user.goal,
+    budgetInr: user.budgetInr,
+    calorieTarget: calorieTarget(user),
+    proteinTarget: proteinTarget(user.weightKg, user.goal),
+    trainingDay: Boolean(plan?.days.length),
+  });
+  await prisma.dietPlan.create({ data: { userId: user.id, title: body.style, body } });
+  await prisma.aiMemory.create({ data: { userId: user.id, note: `Diet plan saved: ${body.style}, ${body.totals.protein} g protein.` } });
+  redirect("/app/nutrition?saved=1");
+}
+
+export async function sendFeedbackAction(formData: FormData) {
+  const user = await requireUser();
+  const body = String(formData.get("body") || "").trim().slice(0, 500);
+  if (body.length < 3) redirect("/app/profile?error=feedback");
+  await prisma.feedback.create({ data: { userId: user.id, body } });
+  redirect("/app/profile?saved=1");
+}
+
+export async function setMemberActiveAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") || "");
+  const active = String(formData.get("active") || "") === "1";
+  await prisma.user.update({ where: { id }, data: { active } });
+  if (!active) await prisma.membership.updateMany({ where: { userId: id }, data: { status: "FROZEN" } });
+  await audit(admin.id, active ? "member.activate" : "member.deactivate", id);
+  redirect(`/admin/members/${id}`);
+}
+
+export async function wipeDemoAction() {
+  const admin = await requireSuperAdmin();
+  const demoMembers = await prisma.user.findMany({ where: { isDemo: true, role: "MEMBER" }, select: { id: true } });
+  const ids = demoMembers.map((row) => row.id);
+  await prisma.kitchenOrder.deleteMany({ where: { userId: { in: ids } } });
+  await prisma.user.deleteMany({ where: { id: { in: ids } } });
+  await audit(admin.id, "demo.wipe", `${ids.length} demo members`);
+  redirect("/admin/settings?saved=1");
+}
+
+export async function createEquipmentAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const nameEn = String(formData.get("nameEn") || "").trim();
+  const slug = String(formData.get("slug") || nameEn).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (nameEn.length < 2 || slug.length < 2) redirect("/admin/equipment?error=1");
+  let photo = String(formData.get("photoUrl") || "").trim();
+  const file = formData.get("photo");
+  if (file instanceof File && file.size > 0) {
+    if (!storageReady()) redirect("/admin/equipment?error=storage");
+    photo = await storeUpload(file, "equipment");
+  }
+  if (!photo.startsWith("/") && !photo.startsWith("https://")) redirect("/admin/equipment?error=photo");
+  await prisma.equipment.create({
+    data: {
+      slug,
+      nameEn,
+      nameTe: String(formData.get("nameTe") || nameEn),
+      musclesEn: String(formData.get("musclesEn") || ""),
+      musclesTe: String(formData.get("musclesTe") || ""),
+      cuesEn: String(formData.get("cuesEn") || ""),
+      cuesTe: String(formData.get("cuesTe") || ""),
+      photo,
+      videoUrl: "",
+      videoTitle: "",
+      videoChannel: "",
+      category: String(formData.get("category") || "Machine"),
+      sort: 99,
+    },
+  });
+  await audit(admin.id, "equipment.create", slug);
+  redirect("/admin/equipment");
+}
+
+export async function deleteEquipmentAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") || "");
+  await prisma.workoutExercise.updateMany({ where: { equipmentId: id }, data: { equipmentId: null } });
+  await prisma.workoutLog.updateMany({ where: { equipmentId: id }, data: { equipmentId: null } });
+  await prisma.equipment.delete({ where: { id } });
+  await audit(admin.id, "equipment.delete", id);
+  redirect("/admin/equipment");
+}
+
+export async function uploadEquipmentPhotoAction(formData: FormData) {
+  const admin = await requireAdmin();
+  if (!storageReady()) redirect("/admin/equipment?error=storage");
+  const id = String(formData.get("id") || "");
+  const file = formData.get("photo");
+  if (!(file instanceof File) || !file.type.startsWith("image/")) redirect(`/admin/equipment/${id}?error=photo`);
+  const url = await storeUpload(file, "equipment");
+  await prisma.equipment.update({ where: { id }, data: { photo: url } });
+  await audit(admin.id, "equipment.photo", id);
+  redirect(`/admin/equipment/${id}?saved=1`);
+}
+
+export async function uploadExerciseVideoAction(formData: FormData) {
+  const admin = await requireAdmin();
+  if (!storageReady()) redirect("/admin/exercises?error=storage");
+  const id = String(formData.get("id") || "");
+  const file = formData.get("video");
+  const source = String(formData.get("demoSource") || "").trim();
+  const license = String(formData.get("demoLicense") || "").trim();
+  if (!(file instanceof File) || !file.type.startsWith("video/") || !source || !license) redirect("/admin/exercises?error=video");
+  const url = await storeUpload(file, "exercises");
+  await prisma.exercise.update({
+    where: { id },
+    data: { demoUrl: url, demoSource: source, demoLicense: license, demoStatus: "licensed" },
+  });
+  await audit(admin.id, "exercise.video", id);
+  redirect("/admin/exercises");
+}
+
+export async function savePlanConfigAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") || "");
+  await prisma.plan.update({
+    where: { id },
+    data: {
+      priceInr: Math.max(0, Math.round(Number(formData.get("priceInr") || 0))),
+      months: Math.max(1, Math.round(Number(formData.get("months") || 1))),
+      benefitsEn: String(formData.get("benefitsEn") || "").slice(0, 300),
+      tier: ["MONTHLY", "PREMIUM"].includes(String(formData.get("tier") || "")) ? String(formData.get("tier")) : "MONTHLY",
+      active: formData.get("active") === "on",
+    },
+  });
+  const trialDays = Math.round(Number(formData.get("trialDays") || 0));
+  if (trialDays >= 1 && trialDays <= 30) {
+    await prisma.gym.updateMany({ where: { slug: "la-gym" }, data: { trialDays } });
+  }
+  await audit(admin.id, "plan.update", id);
+  redirect("/admin/subscriptions?saved=1");
+}
+
+export async function assignTrainerAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const userId = String(formData.get("userId") || "");
+  const trainerId = String(formData.get("trainerId") || "") || null;
+  await prisma.user.update({ where: { id: userId }, data: { trainerId } });
+  await audit(admin.id, "member.trainer", userId);
+  redirect(`/admin/members/${userId}`);
+}
+
+export async function trainerAssignPlanAction(formData: FormData) {
+  const trainer = await requireTrainer();
+  const userId = String(formData.get("userId") || "");
+  const member = await prisma.user.findUnique({ where: { id: userId } });
+  if (!member || member.role !== "MEMBER") redirect("/trainer");
+  const built = buildPersonal({
+    goal: member.goal,
+    level: member.level,
+    injuries: member.injuries,
+    heightCm: member.heightCm,
+    weightKg: member.weightKg,
+    name: member.name,
+  });
+  await saveBuiltPlan(member.id, built, false);
+  await audit(trainer.id, "trainer.plan", userId);
+  redirect(`/trainer/members/${userId}?saved=1`);
+}
+
+export async function trainerReplyAction(formData: FormData) {
+  await requireTrainer();
+  const id = String(formData.get("id") || "");
+  const reply = String(formData.get("reply") || "").trim().slice(0, 500);
+  if (reply) await prisma.feedback.update({ where: { id }, data: { reply } });
+  redirect("/trainer");
+}
+
+export async function saveReminderSettingsAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const entries = [
+    ["reminderDays", String(formData.get("reminderDays") || "7,3,1,0")],
+    ["reminderTemplate", String(formData.get("reminderTemplate") || "").slice(0, 300)],
+    ["aiEnabled", formData.get("aiEnabled") === "on" ? "1" : "0"],
+    ["aiFreeLimit", String(Math.max(1, Math.round(Number(formData.get("aiFreeLimit") || 5))))],
+  ] as const;
+  for (const [key, value] of entries) {
+    await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
+  }
+  await audit(admin.id, "settings.reminders", entries[0][1]);
+  redirect("/admin/settings?saved=1");
+}
+
+export async function saveMenuPriceAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") || "");
+  const priceInr = Math.round(Number(formData.get("priceInr") || 0));
+  const nameEn = String(formData.get("nameEn") || id);
+  if (!id || priceInr < 0) redirect("/admin/kitchen?error=price");
+  await prisma.menuPrice.upsert({
+    where: { id },
+    update: { priceInr, active: formData.get("active") === "on" },
+    create: { id, nameEn, priceInr, active: true },
+  });
+  await audit(admin.id, "menu.price", id);
+  redirect("/admin/kitchen?saved=1");
 }
 
 export async function kitchenStatusAction(formData: FormData) {

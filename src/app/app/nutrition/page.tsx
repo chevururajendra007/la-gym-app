@@ -1,19 +1,40 @@
 import Link from "next/link";
+import { generateDietAction } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { canUseDiet, tierOf } from "@/lib/tiers";
 import { RECIPES } from "@/lib/recipes";
 import { bmi, calorieTarget, proteinTarget } from "@/lib/nutrition";
 import { tx } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 
-export default async function NutritionPage() {
+export default async function NutritionPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   const user = await requireUser();
   const lang = await getLang();
+  const query = await searchParams;
+  const tier = tierOf(user.membership, user.role);
+  const latest = await prisma.dietPlan.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
+  const plan = latest?.body as { meals?: { slot: string; name: string; calories: number; protein: number }[]; totals?: { calories: number; protein: number; carbs: number; fat: number; costInr: number } } | null;
   const calories = calorieTarget(user);
   const protein = proteinTarget(user.weightKg, user.goal);
   const bodyMass = bmi(user.weightKg, user.heightCm);
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-4xl font-extrabold">{tx(lang, "Nutrition", "పోషణ")}</h1>
+      {query.saved ? <p className="text-good">{tx(lang, "Diet plan saved.", "డైట్ ప్లాన్ సేవ్ అయింది.")}</p> : null}
+      {query.error === "tier" ? <p className="text-bad">{tx(lang, "A personal diet plan needs Trial, Monthly or Premium.", "వ్యక్తిగత డైట్‌కు ట్రయల్, మంత్లీ లేదా ప్రీమియం కావాలి.")}</p> : null}
+      {canUseDiet(tier) ? (
+        <form action={generateDietAction}><button className="btn btn-gold" type="submit">{tx(lang, "Make today's diet plan", "ఈరోజు డైట్ ప్లాన్")}</button></form>
+      ) : (
+        <p className="card p-4">{tx(lang, "Free accounts can read recipes and targets. A generated diet plan starts with Trial.", "ఉచిత ఖాతాలు వంటకాలు చూడొచ్చు. డైట్ ప్లాన్ ట్రయల్ నుంచి.")}</p>
+      )}
+      {plan?.meals ? (
+        <section className="card p-4">
+          <h2 className="text-xl font-bold">{latest?.title}</h2>
+          <ul className="mt-2 text-sm">{plan.meals.map((meal) => <li key={meal.slot}>{meal.slot}: {meal.name} · {meal.calories} kcal · {meal.protein} g</li>)}</ul>
+          {plan.totals ? <p className="mt-2 font-bold">{plan.totals.calories} kcal · P {plan.totals.protein} · C {plan.totals.carbs} · F {plan.totals.fat} · ₹{plan.totals.costInr}</p> : null}
+        </section>
+      ) : null}
       <p className="text-mute">{tx(lang, "Estimates from your profile. This is not medical advice.", "మీ ప్రొఫైల్ ఆధారంగా అంచనా. ఇది వైద్య సలహా కాదు.")}</p>
       <section className="grid gap-3 sm:grid-cols-3">
         <article className="card p-4"><p className="text-mute">BMI</p><p className="text-3xl font-extrabold">{bodyMass ?? "—"}</p></article>

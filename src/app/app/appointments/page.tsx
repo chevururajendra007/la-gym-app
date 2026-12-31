@@ -4,12 +4,14 @@ import { prisma } from "@/lib/db";
 import { formatWhen, kolkataParts } from "@/lib/gym";
 import { tx } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
+import { canBookTrainer, tierOf } from "@/lib/tiers";
 
 export default async function AppointmentsPage({ searchParams }: { searchParams: Promise<{ sent?: string; wa?: string; error?: string }> }) {
   const user = await requireUser();
   const lang = await getLang();
   const query = await searchParams;
   const rows = await prisma.appointment.findMany({ where: { userId: user.id }, orderBy: { whenAt: "desc" }, take: 12 });
+  const trainerOk = canBookTrainer(tierOf(user.membership, user.role));
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-4xl font-extrabold">{tx(lang, "Book a visit", "విజిట్ బుక్")}</h1>
@@ -19,7 +21,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
         <label className="label" htmlFor="type">{tx(lang, "Type", "రకం")}</label>
         <select className="field" id="type" name="type">
           <option value="VISIT">{tx(lang, "Visit", "విజిట్")}</option>
-          <option value="PT">PT</option>
+          {trainerOk ? <option value="PT">PT</option> : null}
         </select>
         <label className="label" htmlFor="date">{tx(lang, "Date", "తేదీ")}</label>
         <input className="field" id="date" name="date" type="date" required defaultValue={kolkataParts().date} />

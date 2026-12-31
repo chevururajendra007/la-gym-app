@@ -28,7 +28,12 @@ export default async function ReportsPage() {
         <article className="card p-4"><p className="text-mute">{tx(lang, "Revenue this month", "ఈ నెల ఆదాయం")}</p><p className="text-3xl font-extrabold">{inr(revenue._sum.amountInr || 0)}</p></article>
         <article className="card p-4"><p className="text-mute">{tx(lang, "Kitchen orders", "కిచెన్ ఆర్డర్లు")}</p><p className="text-3xl font-extrabold">{orders}</p></article>
       </section>
-      <a className="btn btn-gold" href="/api/admin/export">{tx(lang, "Download CSV", "CSV డౌన్‌లోడ్")}</a>
+      <div className="flex flex-wrap gap-2">
+        <a className="btn btn-gold" href="/api/admin/export?kind=members">Members CSV</a>
+        <a className="btn btn-ghost" href="/api/admin/export?kind=payments">Payments CSV</a>
+        <a className="btn btn-ghost" href="/api/admin/export?kind=attendance">Attendance CSV</a>
+        <a className="btn btn-ghost" href="/api/admin/export?kind=orders">Orders CSV</a>
+      </div>
     </div>
   );
 }

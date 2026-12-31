@@ -356,10 +356,11 @@ export function findMenuItem(id: string) {
 export function quoteLines(
   lines: { id: string; qty: number }[],
   opts: { firstOrder: boolean; prebook: boolean },
+  menu: MenuItem[] = MENU,
 ) {
   const items = lines
     .map((line) => {
-      const item = findMenuItem(line.id);
+      const item = menu.find((row) => row.id === line.id) ?? null;
       if (!item) return null;
       const qty = Math.max(1, Math.min(20, Math.floor(Number(line.qty) || 1)));
       return { item, qty, lineInr: item.priceInr * qty };

@@ -11,6 +11,12 @@ function days(n: number) {
 }
 
 async function main() {
+  await prisma.aiUsage.deleteMany();
+  await prisma.dietPlan.deleteMany();
+  await prisma.feedback.deleteMany();
+  await prisma.proteinLog.deleteMany();
+  await prisma.recipe.deleteMany();
+  await prisma.menuPrice.deleteMany();
   await prisma.aiMemory.deleteMany();
   await prisma.waterLog.deleteMany();
   await prisma.reminderLog.deleteMany();

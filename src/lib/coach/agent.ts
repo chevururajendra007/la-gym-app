@@ -1,3 +1,4 @@
+import { prisma } from "../db";
 import type { Lang } from "../gym";
 import { GYM } from "../gym";
 import { fallbackCoach, type CoachReply } from "./fallback";
@@ -26,6 +27,8 @@ const TOOL_DEFS = [
   { name: "preview_cancel", description: "Do NOT cancel. Ask the member to confirm cancelling this appointment id.", params: { id: { type: "string" } } },
   { name: "preview_payment", description: "Do NOT mark paid. Prepare a PhonePe payment claim for the desk to confirm.", params: { planId: { type: "string" } } },
   { name: "get_gym_info", description: "Hours, location, owner, phone, FAQs, plans. No class timetable." },
+  { name: "get_nutrition", description: "Calorie and protein targets, food preference, restrictions, budget, and the latest diet plan." },
+  { name: "get_kitchen", description: "Sharvai Kitchen menu names and prices. Ordering still needs member confirmation." },
   { name: "list_equipment_all", description: "Same as list_equipment with an empty query." },
 ];
 
@@ -52,6 +55,15 @@ async function runTool(userId: string, name: string, args: Record<string, string
   if (name === "generate_workout_plan") return { data: await toolGenerate(userId), pending: null };
   if (name === "log_workout") return { data: await toolLog(userId, args.text || ""), pending: null };
   if (name === "get_gym_info") return { data: await toolGymInfo(), pending: null };
+  if (name === "get_nutrition") {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const latest = await prisma.dietPlan.findFirst({ where: { userId }, orderBy: { createdAt: "desc" } });
+    return { data: { foodPref: user?.foodPref, restrictions: user?.restrictions, budgetInr: user?.budgetInr, dietPlan: latest?.body ?? null }, pending: null };
+  }
+  if (name === "get_kitchen") {
+    const { MENU } = await import("../kitchen");
+    return { data: MENU.map((item) => ({ name: item.nameEn, priceInr: item.priceInr })), pending: null };
+  }
   if (name === "preview_appointment") {
     const appointmentType = args.appointmentType === "PT" ? "PT" : "VISIT";
     const pending: Pending = { type: "appointment", appointmentType, whenAt: args.whenAt, note: args.note || "" };
@@ -93,6 +105,15 @@ export async function runCoach(input: {
   confirm?: Pending | null;
 }): Promise<CoachReply> {
   const latest = [...input.messages].reverse().find((message) => message.role === "user")?.content ?? "";
+  if (/diagnos|medicine|medication|dose|prescribe|chest pain|fracture/i.test(latest)) {
+    return {
+      reply: input.lang === "te"
+        ? "నేను వ్యాధిని నిర్ధారించను, మందులు చెప్పను. నొప్పి లేదా గాయం ఉంటే డాక్టర్‌ను కలవండి. జిమ్‌లో సురక్షితమైన మెషిన్ ఎంపికలో సహాయం చేస్తాను."
+        : "I cannot diagnose or recommend medicine. If you have pain or an injury, see a doctor. I can help you choose a safer machine once you are cleared to train.",
+      pending: null,
+      links: [],
+    };
+  }
   if (input.confirm) {
     const result = await executePending(input.userId, input.confirm);
     if (input.confirm.type === "appointment" && "ok" in result && result.ok && "whatsapp" in result) {

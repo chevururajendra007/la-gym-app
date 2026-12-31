@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { saveEquipmentAction } from "@/lib/actions";
+import { deleteEquipmentAction, saveEquipmentAction, uploadEquipmentPhotoAction } from "@/lib/actions";
+import { storageReady } from "@/lib/storage";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { tx } from "@/lib/i18n";
@@ -31,13 +32,18 @@ export default async function EditEquipment({ params, searchParams }: { params: 
         <textarea className="field" id="cuesEn" name="cuesEn" rows={3} defaultValue={item.cuesEn} />
         <label className="label" htmlFor="cuesTe">చిట్కాలు</label>
         <textarea className="field" id="cuesTe" name="cuesTe" rows={3} defaultValue={item.cuesTe} />
-        <label className="label" htmlFor="videoUrl">YouTube URL</label>
-        <input className="field" id="videoUrl" name="videoUrl" defaultValue={item.videoUrl} />
-        <label className="label" htmlFor="videoTitle">Video title</label>
-        <input className="field" id="videoTitle" name="videoTitle" defaultValue={item.videoTitle} />
-        <label className="label" htmlFor="videoChannel">Channel</label>
-        <input className="field" id="videoChannel" name="videoChannel" defaultValue={item.videoChannel} />
         <button className="btn btn-gold" type="submit">{tx(lang, "Save", "సేవ్")}</button>
+      </form>
+      {storageReady() ? (
+        <form action={uploadEquipmentPhotoAction} className="mt-4 grid gap-2">
+          <input type="hidden" name="id" value={item.id} />
+          <input className="field" name="photo" type="file" accept="image/*" required />
+          <button className="btn btn-ghost" type="submit">Upload original photo</button>
+        </form>
+      ) : <p className="mt-3 text-mute">Photo upload is off. Storage is not configured.</p>}
+      <form action={deleteEquipmentAction} className="mt-3">
+        <input type="hidden" name="id" value={item.id} />
+        <button className="btn btn-ghost" type="submit">Delete equipment</button>
       </form>
     </div>
   );

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { trainerAssignPlanAction } from "@/lib/actions";
 import { requireTrainer } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { bmi } from "@/lib/nutrition";
@@ -22,6 +23,10 @@ export default async function TrainerMember({ params }: { params: Promise<{ id: 
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-4xl font-extrabold">{member.name}</h1>
+      <form action={trainerAssignPlanAction}>
+        <input type="hidden" name="userId" value={member.id} />
+        <button className="btn btn-gold" type="submit">{tx(lang, "Create workout plan", "వ్యాయామ ప్లాన్")}</button>
+      </form>
       <p className="text-mute">{member.goal} · {member.level} · BMI {bmi(member.weightKg, member.heightCm) ?? "—"}</p>
       <section className="card p-4">
         <h2 className="text-xl font-bold">{tx(lang, "Recent training", "ఇటీవలి వ్యాయామం")}</h2>

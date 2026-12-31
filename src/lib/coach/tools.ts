@@ -2,6 +2,7 @@ import { EXERCISE_ALIASES, buildPersonal } from "../catalog";
 import { addMonths, formatWhen, kolkataParts, waLink, zonedDate } from "../gym";
 import { getSettings } from "../settings";
 import { KITCHEN, orderMessage, quoteLines } from "../kitchen";
+import { pricedMenu } from "../menu";
 import { memberPlan, saveBuiltPlan } from "../plans";
 import { prisma } from "../db";
 
@@ -44,6 +45,7 @@ export async function toolProfile(userId: string) {
     name: user.name,
     phone: user.phone,
     age: user.age,
+    gender: user.gender,
     heightCm: user.heightCm,
     weightKg: user.weightKg,
     goal: user.goal,
@@ -51,6 +53,10 @@ export async function toolProfile(userId: string) {
     injuries: user.injuries,
     motto: user.motto,
     weeklyGoal: user.weeklyGoal,
+    foodPref: user.foodPref,
+    restrictions: user.restrictions,
+    budgetInr: user.budgetInr,
+    shareProgress: user.aiShareProgress,
   };
 }
 
@@ -287,7 +293,7 @@ export async function placeKitchen(userId: string, pending: Extract<Pending, { t
   const prior = await prisma.kitchenOrder.count({ where: { phone: user.phone, status: { not: "CANCELLED" } } });
   const today = kolkataParts().date;
   const prebook = pending.forDate > today;
-  const quote = quoteLines(pending.lines, { firstOrder: prior === 0, prebook });
+  const quote = quoteLines(pending.lines, { firstOrder: prior === 0, prebook }, await pricedMenu());
   if (!quote.items.length) return { ok: false as const };
   const forDate = zonedDate(pending.forDate, "12:00");
   await prisma.kitchenOrder.create({

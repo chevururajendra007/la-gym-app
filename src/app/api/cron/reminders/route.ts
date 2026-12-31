@@ -24,7 +24,11 @@ export async function GET(request: Request) {
     const end = membership.status === "TRIAL" ? membership.trialEndsAt : membership.endDate;
     if (!end) continue;
     const left = daysUntil(end);
-    const kind = left === 7 ? "expiry-7" : left === 3 ? "expiry-3" : left === 1 ? "expiry-1" : left === 0 ? "expiry-0" : left < 0 ? "expiry-after" : "";
+    const schedule = ((await prisma.setting.findUnique({ where: { key: "reminderDays" } }))?.value || "7,3,1,0,-1")
+      .split(",")
+      .map((part) => Number(part.trim()))
+      .filter((part) => Number.isFinite(part));
+    const kind = schedule.includes(left) ? `expiry-${left}` : left < 0 && schedule.includes(-1) ? "expiry-after" : "";
     if (!kind) continue;
 
     const channels = ["in-app"];
@@ -38,6 +42,38 @@ export async function GET(request: Request) {
         });
       } catch {
         continue;
+      }
+      if (channel === "email" && membership.user.email && process.env.RESEND_API_KEY) {
+        const sent = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: "La Gym <reminders@lagym.in>",
+            to: [membership.user.email],
+            subject: "La Gym membership reminder",
+            text: `${membership.user.name}: ${kind}`,
+          }),
+        });
+        await prisma.reminderLog.updateMany({
+          where: { userId: membership.userId, kind, channel },
+          data: { status: sent.ok ? "sent" : "failed", detail: String(sent.status) },
+        });
+      }
+      if (channel === "whatsapp" && process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
+        const sent = await fetch(`https://graph.facebook.com/v21.0/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messaging_product: "whatsapp",
+            to: `91${membership.user.phone}`,
+            type: "text",
+            text: { body: `${membership.user.name}: ${kind}` },
+          }),
+        });
+        await prisma.reminderLog.updateMany({
+          where: { userId: membership.userId, kind, channel },
+          data: { status: sent.ok ? "sent" : "failed", detail: String(sent.status) },
+        });
       }
       if (channel === "in-app") {
         await prisma.notification.create({

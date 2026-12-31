@@ -2,7 +2,8 @@ import Link from "next/link";
 import { MenuBrowser } from "@/components/kitchen-client";
 import { LangToggle } from "@/components/chrome";
 import { currentUser } from "@/lib/auth";
-import { MENU, KITCHEN, WHY_GRILL, proteinTarget } from "@/lib/kitchen";
+import { KITCHEN, WHY_GRILL, proteinTarget } from "@/lib/kitchen";
+import { pricedMenu } from "@/lib/menu";
 import { tx } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 
@@ -12,6 +13,7 @@ export default async function KitchenPage() {
   const lang = await getLang();
   const user = await currentUser();
   const target = proteinTarget(user?.goal ?? "HEALTH", user?.weightKg ?? null);
+  const menu = await pricedMenu();
   return (
     <div className="min-h-screen bg-[#fff8ef] text-[#14241c]">
       <header className="flex items-center justify-between bg-[#12382c] px-4 py-3 text-[#fff8ef]">
@@ -56,7 +58,7 @@ export default async function KitchenPage() {
           <p className="rounded-2xl bg-white p-4 font-bold text-[#12382c]">{tx(lang, "Free sample. Pay cash or PhonePe when it arrives.", "ఫ్రీ శాంపిల్. డబ్బులు చేతికి అందాకే, క్యాష్ / ఫోన్‌పే.")}</p>
         </section>
         <div className="mt-8">
-          <MenuBrowser lang={lang} target={target?.grams ?? null} menu={MENU} />
+          <MenuBrowser lang={lang} target={target?.grams ?? null} menu={menu} />
         </div>
       </main>
     </div>

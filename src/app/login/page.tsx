@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <PublicHeader lang={lang} />
       <main id="main" className="mx-auto max-w-md px-4 py-8">
         <h1 className="text-4xl font-extrabold">{tx(lang, "Log in", "లాగిన్")}</h1>
-        {query.error ? <p className="mt-3 text-bad" role="alert">{tx(lang, "Phone, email or password did not match.", "ఫోన్, ఈమెయిల్ లేదా పాస్‌వర్డ్ సరిపోలలేదు.")}</p> : null}
+        {query.error ? <p className="mt-3 text-bad" role="alert">{query.error === "rate" ? tx(lang, "Too many tries. Wait a few minutes.", "చాలా ప్రయత్నాలు. కాసేపు ఆగండి.") : tx(lang, "Phone, email or password did not match.", "ఫోన్, ఈమెయిల్ లేదా పాస్‌వర్డ్ సరిపోలలేదు.")}</p> : null}
         <form action={loginAction} className="mt-6 flex flex-col gap-3">
           <input type="hidden" name="next" value={query.next || ""} />
           <label className="label" htmlFor="ident">{tx(lang, "Phone or email", "ఫోన్ లేదా ఈమెయిల్")}</label>

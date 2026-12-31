@@ -61,6 +61,10 @@ model User {
   orders          KitchenOrder[]
   waterLogs       WaterLog[]
   memories        AiMemory[]
+  proteinLogs     ProteinLog[]
+  feedback        Feedback[]
+  dietPlans       DietPlan[]
+  aiUsage         AiUsage[]
 }
 
 model Membership {
@@ -314,4 +318,63 @@ model AiMemory {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   note      String
   createdAt DateTime @default(now())
+}
+
+model ProteinLog {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grams    Int
+  loggedAt DateTime @default(now())
+}
+
+model Feedback {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body      String
+  reply     String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model DietPlan {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      Json
+  createdAt DateTime @default(now())
+}
+
+model Recipe {
+  id          String  @id
+  nameEn      String
+  diet        String
+  minutes     Int
+  costInr     Int
+  calories    Int
+  protein     Int
+  carbs       Int
+  fat         Int
+  ingredients String
+  steps       String
+  photoUrl    String  @default("")
+  active      Boolean @default(true)
+}
+
+model MenuPrice {
+  id       String  @id
+  nameEn   String
+  priceInr Int
+  active   Boolean @default(true)
+}
+
+model AiUsage {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day    String
+  count  Int    @default(0)
+
+  @@unique([userId, day])
 }

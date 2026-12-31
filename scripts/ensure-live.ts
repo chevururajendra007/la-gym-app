@@ -92,7 +92,23 @@ async function main() {
       update: {},
       create: exercise,
     });
+    if (exercise.demoUrl) {
+      await prisma.exercise.updateMany({
+        where: { slug: exercise.slug, demoUrl: "" },
+        data: {
+          demoUrl: exercise.demoUrl,
+          demoSource: exercise.demoSource,
+          demoLicense: exercise.demoLicense,
+          demoStatus: "licensed",
+        },
+      });
+    }
   }
+
+  await prisma.membership.updateMany({
+    where: { status: "ACTIVE", tier: "TRIAL" },
+    data: { tier: "MONTHLY" },
+  });
 
   console.log("Live gym tenant is ready. Existing members were kept.");
 }

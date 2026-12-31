@@ -7,6 +7,8 @@ import { GYM, inr, upiLink } from "@/lib/gym";
 import { tx } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { getSettings } from "@/lib/settings";
+import { RazorpayButton } from "@/components/razorpay-button";
+import { razorpayReady } from "@/lib/razorpay";
 
 export default async function PayPlan({ params }: { params: Promise<{ planId: string }> }) {
   const { planId } = await params;
@@ -22,8 +24,11 @@ export default async function PayPlan({ params }: { params: Promise<{ planId: st
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-4">
       <h1 className="text-4xl font-extrabold">{lang === "te" ? plan.nameTe : plan.nameEn}</h1>
-      {process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET ? (
-        <p className="card p-4">{tx(lang, "Razorpay keys are set. Checkout still stays pending until the server verifies the payment signature.", "రేజర్‌పే కీలు ఉన్నాయి. సర్వర్ నిర్ధారించే వరకు చెల్లింపు పెండింగ్‌లో ఉంటుంది.")}</p>
+      {razorpayReady() ? (
+        <div className="card p-4">
+          <RazorpayButton planId={plan.id} />
+          <p className="mt-2 text-sm text-mute">{tx(lang, "The plan starts only after the server verifies the Razorpay signature.", "సర్వర్ సంతకం నిర్ధారించాకే ప్లాన్ మొదలవుతుంది.")}</p>
+        </div>
       ) : (
         <p className="card p-4">{tx(lang, "Razorpay checkout is off because RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not set. Pay by UPI below. The desk must confirm it.", "రేజర్‌పే కీలు లేవు. కింద యూపీఐతో చెల్లించండి. డెస్క్ నిర్ధారించాలి.")}</p>
       )}

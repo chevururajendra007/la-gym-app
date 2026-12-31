@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth";
-import { saveExerciseDemoAction } from "@/lib/actions";
+import { saveExerciseDemoAction, uploadExerciseVideoAction } from "@/lib/actions";
+import { storageReady } from "@/lib/storage";
 import { prisma } from "@/lib/db";
 import { tx } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
@@ -8,7 +9,7 @@ export default async function AdminExercisesPage() {
   await requireAdmin();
   const lang = await getLang();
   const exercises = await prisma.exercise.findMany({ orderBy: { sort: "asc" } });
-  const blobReady = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+  const blobReady = storageReady();
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-4xl font-extrabold">{tx(lang, "Exercises", "వ్యాయామాలు")}</h1>
@@ -29,6 +30,15 @@ export default async function AdminExercisesPage() {
               <input className="field" name="demoLicense" placeholder="License" defaultValue={item.demoLicense} />
               <button className="btn btn-gold" type="submit">{tx(lang, "Save demo", "డెమో సేవ్")}</button>
             </form>
+            {blobReady ? (
+              <form action={uploadExerciseVideoAction} className="mt-2 grid gap-2">
+                <input type="hidden" name="id" value={item.id} />
+                <input className="field" name="video" type="file" accept="video/*" required />
+                <input className="field" name="demoSource" placeholder="Source" required />
+                <input className="field" name="demoLicense" placeholder="License" required />
+                <button className="btn btn-ghost" type="submit">Upload video</button>
+              </form>
+            ) : <p className="mt-2 text-sm text-mute">Video upload is off. Storage is not configured.</p>}
           </li>
         ))}
       </ul>

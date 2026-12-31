@@ -4,6 +4,10 @@ import { currentUser } from "@/lib/auth";
 import { runCoach } from "@/lib/coach/agent";
 import type { Pending } from "@/lib/coach/tools";
 import { canTrain, membershipAccess } from "@/lib/gym";
+import { prisma } from "@/lib/db";
+import { rateLimit } from "@/lib/rate-limit";
+import { aiDailyLimit, tierOf } from "@/lib/tiers";
+import { kolkataParts } from "@/lib/gym";
 
 const pendingSchema = z.discriminatedUnion("type", [
   z.object({
@@ -36,6 +40,23 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  if (!rateLimit(`coach:${user.id}`, 20, 10 * 60 * 1000)) {
+    return NextResponse.json({ error: "Too many coach messages. Wait a few minutes." }, { status: 429 });
+  }
+  const aiEnabled = (await prisma.setting.findUnique({ where: { key: "aiEnabled" } }))?.value !== "0";
+  if (!aiEnabled) return NextResponse.json({ reply: "The coach is switched off by the gym.", pending: null, links: [] });
+  const tier = tierOf(user.membership, user.role);
+  const day = kolkataParts().date;
+  const usage = await prisma.aiUsage.upsert({
+    where: { userId_day: { userId: user.id, day } },
+    update: { count: { increment: 1 } },
+    create: { userId: user.id, day, count: 1 },
+  });
+  const freeLimit = Number((await prisma.setting.findUnique({ where: { key: "aiFreeLimit" } }))?.value || 5);
+  const limit = tier === "FREE" ? freeLimit : aiDailyLimit(tier);
+  if (usage.count > limit) {
+    return NextResponse.json({ reply: `Today's coach limit is ${limit} questions for your plan.`, pending: null, links: [{ href: "/plans", label: "Plans" }] });
+  }
   const access = membershipAccess(user.membership, user.role);
   if (!canTrain(access)) {
     return NextResponse.json({
