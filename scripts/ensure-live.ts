@@ -1,5 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { profileFor } from "../src/lib/equipment-profiles";
+import { EXERCISES } from "../src/lib/exercises";
 
 const prisma = new PrismaClient();
 
@@ -77,6 +79,20 @@ async function main() {
       gender: "FEMALE",
     },
   });
+
+  const machines = await prisma.equipment.findMany();
+  for (const machine of machines) {
+    if (machine.purposeEn) continue;
+    await prisma.equipment.update({ where: { id: machine.id }, data: profileFor(machine.slug) });
+  }
+
+  for (const exercise of EXERCISES) {
+    await prisma.exercise.upsert({
+      where: { slug: exercise.slug },
+      update: {},
+      create: exercise,
+    });
+  }
 
   console.log("Live gym tenant is ready. Existing members were kept.");
 }

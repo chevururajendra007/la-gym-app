@@ -96,6 +96,7 @@ export const adminLinks: { href: string; en: string; te: string }[] = [
   { href: "/admin/trainers", en: "Trainers", te: "ట్రైనర్లు" },
   { href: "/admin/equipment", en: "Equipment", te: "పరికరాలు" },
   { href: "/admin/plans", en: "Workout Plans", te: "వ్యాయామ ప్లాన్లు" },
+  { href: "/admin/exercises", en: "Exercises", te: "వ్యాయామాలు" },
   { href: "/admin/nutrition", en: "Nutrition", te: "పోషణ" },
   { href: "/admin/kitchen", en: "Kitchen Orders", te: "కిచెన్ ఆర్డర్లు" },
   { href: "/admin/subscriptions", en: "Subscriptions", te: "సబ్‌స్క్రిప్షన్లు" },
@@ -139,6 +140,10 @@ export function AdminNav({ lang }: { lang: Lang; alerts?: number }) {
   );
 }
 
+function txNav(lang: Lang) {
+  return lang === "te" ? "వ్యాయామాలు" : "Exercises";
+}
+
 export function PublicHeader({ lang }: { lang: Lang }) {
   return (
     <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/5 bg-ink/80 px-4 py-3 backdrop-blur">
@@ -149,6 +154,7 @@ export function PublicHeader({ lang }: { lang: Lang }) {
       <div className="flex items-center gap-2">
         <ThemeToggle />
         <LangToggle lang={lang} />
+        <Link href="/exercises" className="btn btn-ghost hidden sm:inline-flex">{txNav(lang)}</Link>
         <Link href="/login" className="btn btn-gold hidden sm:inline-flex">
           {n(lang, "login")}
         </Link>

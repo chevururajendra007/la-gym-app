@@ -1,6 +1,8 @@
 import "./load-env";
 import bcrypt from "bcryptjs";
 import { EQUIPMENT, VIDEOS, buildPersonal, buildTemplate, type VideoKey } from "../src/lib/catalog";
+import { profileFor } from "../src/lib/equipment-profiles";
+import { EXERCISES } from "../src/lib/exercises";
 import { prisma } from "../src/lib/db";
 import { saveBuiltPlan } from "../src/lib/plans";
 
@@ -63,6 +65,7 @@ async function main() {
         musclesTe: item.musclesTe,
         cuesEn: item.cuesEn,
         cuesTe: item.cuesTe,
+        ...profileFor(item.slug),
         photo: item.photo,
         videoUrl: video.url,
         videoTitle: video.title,
@@ -72,6 +75,8 @@ async function main() {
       };
     }),
   });
+
+  await prisma.exercise.createMany({ data: EXERCISES });
 
   const prices = await Promise.all(
     [

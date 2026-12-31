@@ -454,6 +454,28 @@ export async function markAlertsAction() {
   redirect("/admin/notifications");
 }
 
+export async function saveExerciseDemoAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") || "");
+  const demoUrl = String(formData.get("demoUrl") || "").trim();
+  const demoSource = String(formData.get("demoSource") || "").trim();
+  const demoLicense = String(formData.get("demoLicense") || "").trim();
+  if (demoUrl.includes("youtube.com") || demoUrl.includes("youtu.be")) redirect("/admin/exercises?error=youtube");
+  const licensed = Boolean(demoUrl && demoSource && demoLicense);
+  await prisma.exercise.update({
+    where: { id },
+    data: {
+      demoUrl: licensed ? demoUrl : "",
+      demoSource: licensed ? demoSource : "",
+      demoLicense: licensed ? demoLicense : "",
+      demoStatus: licensed ? "licensed" : "placeholder",
+    },
+  });
+  revalidatePath("/admin/exercises");
+  revalidatePath("/exercises");
+  redirect("/admin/exercises");
+}
+
 export async function logWaterAction(formData: FormData) {
   const user = await requireUser();
   const ml = Number(formData.get("ml") || 250);

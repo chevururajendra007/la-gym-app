@@ -84,14 +84,19 @@ Menu, protein notes and offers are taken from the three posters in `assets/kitch
 3. Deploy once with no database. The build seeds a demo database, and the demo logins work immediately.
 4. For persistent data, add Postgres, set `DATABASE_URL` and `SESSION_SECRET`, then redeploy.
 5. Set the `QWEN_*` variables only if you want the hosted model.
-6. After Postgres is attached, run the migration and seed against that database:
+6. The Vercel build runs `prisma db push` and `npm run db:ensure` when `DATABASE_URL` is Postgres. That adds new columns and the La Gym tenant. It does not delete existing members.
+7. Do not run `npm run db:seed` on the live database. Seed wipes and reloads demo rows. Use it only for a fresh local database.
+8. Set `CRON_SECRET` in production. Vercel Cron calls `/api/cron/reminders` once a day. Email and WhatsApp stay off until their keys are set.
 
-```bash
-npx prisma db push
-npx tsx prisma/seed.ts
-```
+Demo logins, all flagged Demo:
 
-Or from a one-off shell that has `DATABASE_URL`.
+| Role | Email | Password |
+| --- | --- | --- |
+| Super Admin | super@lagym.in | `lagym-super` |
+| Gym Admin | admin@lagym.in | `lagym-admin` |
+| Trainer | trainer@lagym.in | `lagym-trainer` |
+| Member | ravi@lagym.in | `lagym-member` |
+| Member, trial over | kiran@lagym.in | `lagym-member` |
 
 The app is ready for a later Play Store wrapper (Trusted Web Activity): `public/manifest.webmanifest`, icons, and `public/sw.js` are already in place.
 
