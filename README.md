@@ -16,7 +16,7 @@ These passwords are for the demo only.
 
 ## Demo mode
 
-If `DATABASE_URL` is not set, the app uses a seeded SQLite demo database. The public pages, demo logins, member app, and admin desk work without Postgres. Demo writes live in `/tmp` and reset when the server restarts. Attach Postgres and set `DATABASE_URL` for persistent gym data.
+If no Postgres URL is set, the app uses a seeded SQLite demo database. The public pages, demo logins, member app, and admin desk work without Postgres. Demo writes live in `/tmp` and reset when the server restarts. Attach Postgres for persistent gym data. The app reads `DATABASE_URL`, or `LA_GYM_APP_DATABASE_URL` when the Neon integration uses that prefix. Migrations use the matching unpooled URL.
 
 `npm install` and `npm run build` create that demo database. To recreate it: `npm run demo:setup`.
 
@@ -41,7 +41,8 @@ Open http://localhost:3000. The login page repeats the demo accounts.
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string. On Vercel use a pooled URL (Neon or similar). Optional for the seeded demo; required for persistent data. |
+| `DATABASE_URL` | PostgreSQL connection string. On Vercel use a pooled URL (Neon or similar). Optional for the seeded demo; required for persistent data. If the Neon integration prefixes names, `LA_GYM_APP_DATABASE_URL` is used when `DATABASE_URL` is absent. |
+| `DATABASE_URL_UNPOOLED` | Direct Postgres URL for `prisma db push`. `LA_GYM_APP_DATABASE_URL_UNPOOLED` is accepted the same way. |
 | `SESSION_SECRET` | Long random string. Required in production once `DATABASE_URL` is set. Demo mode signs cookies with a built-in secret until then. |
 | `QWEN_BASE_URL` | OpenAI-compatible base, including `/v1`. |
 | `QWEN_API_KEY` | API key. Leave empty to use the built-in coach. |
@@ -82,9 +83,9 @@ Menu, protein notes and offers are taken from the three posters in `assets/kitch
 1. Push this repo to GitHub (or connect the Origin remote).
 2. Create a Vercel project from that repo. Framework: Next.js. Root directory: repository root. Build command: `npm run build`. Output: Next.js default.
 3. Deploy once with no database. The build seeds a demo database, and the demo logins work immediately.
-4. For persistent data, add Postgres, set `DATABASE_URL` and `SESSION_SECRET`, then redeploy.
+4. For persistent data, connect Neon (or set `DATABASE_URL`) and keep `SESSION_SECRET`, then redeploy. A prefixed Neon URL such as `LA_GYM_APP_DATABASE_URL` is enough.
 5. Set the `QWEN_*` variables only if you want the hosted model.
-6. The Vercel build runs `prisma db push` and `npm run db:ensure` when `DATABASE_URL` is Postgres. That adds new columns and the La Gym tenant. It does not delete existing members.
+6. The Vercel build runs `prisma db push` and the safe ensure-live path when a Postgres URL is present. That adds tables, the La Gym tenant, catalogue rows, and missing demo-flagged logins. It does not delete existing members and it does not run the destructive seed.
 7. Do not run `npm run db:seed` on the live database. Seed wipes and reloads demo rows. Use it only for a fresh local database.
 8. Set `CRON_SECRET` in production. Vercel Cron calls `/api/cron/reminders` once a day. Email and WhatsApp stay off until their keys are set.
 

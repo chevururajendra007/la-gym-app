@@ -4,13 +4,14 @@ import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
 import { homeForRole, isAdminRole } from "./roles";
+import { runtimeDatabaseUrl } from "./database-url";
 
 const COOKIE = "lagym_session";
 
 function secretKey() {
   const secret = process.env.SESSION_SECRET;
   if (secret && secret.length >= 16) return new TextEncoder().encode(secret);
-  const demo = process.env.LAGYM_DEMO === "1" || !process.env.DATABASE_URL;
+  const demo = process.env.LAGYM_DEMO === "1" || !runtimeDatabaseUrl();
   if (process.env.NODE_ENV === "production" && !demo) {
     throw new Error("SESSION_SECRET must be set in production");
   }

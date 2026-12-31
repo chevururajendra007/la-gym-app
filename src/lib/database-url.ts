@@ -1,16 +1,26 @@
 const RUNTIME_KEYS = [
   "DATABASE_URL",
+  "LA_GYM_APP_DATABASE_URL",
+  "LA_GYM_APP_POSTGRES_PRISMA_URL",
   "POSTGRES_PRISMA_URL",
+  "LA_GYM_APP_POSTGRES_URL",
   "POSTGRES_URL",
   "DATABASE_URL_UNPOOLED",
+  "LA_GYM_APP_DATABASE_URL_UNPOOLED",
   "POSTGRES_URL_NON_POOLING",
+  "LA_GYM_APP_POSTGRES_URL_NON_POOLING",
 ] as const;
 
 const MIGRATE_KEYS = [
   "DATABASE_URL_UNPOOLED",
+  "LA_GYM_APP_DATABASE_URL_UNPOOLED",
   "POSTGRES_URL_NON_POOLING",
+  "LA_GYM_APP_POSTGRES_URL_NON_POOLING",
   "DATABASE_URL",
+  "LA_GYM_APP_DATABASE_URL",
+  "LA_GYM_APP_POSTGRES_URL",
   "POSTGRES_URL",
+  "LA_GYM_APP_POSTGRES_PRISMA_URL",
   "POSTGRES_PRISMA_URL",
 ] as const;
 
@@ -31,7 +41,10 @@ export function migrateDatabaseUrl() {
 }
 
 export function applyDatabaseUrl(kind: "runtime" | "migrate" = "runtime") {
-  const url = kind === "migrate" ? migrateDatabaseUrl() : runtimeDatabaseUrl();
+  const runtime = runtimeDatabaseUrl();
+  const migrate = migrateDatabaseUrl() || runtime;
+  const url = kind === "migrate" ? migrate : runtime || migrate;
   if (url) process.env.DATABASE_URL = url;
+  if (migrate) process.env.DATABASE_URL_UNPOOLED = migrate;
   return url;
 }

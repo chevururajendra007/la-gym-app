@@ -13,10 +13,11 @@ const sqliteSchema = schema
     'provider = "prisma-client-js"',
     'provider = "prisma-client-js"\n  output   = "./generated/sqlite"',
   )
-  .replace('provider = "postgresql"', 'provider = "sqlite"')
-  .replace('url      = env("DATABASE_URL")', 'url      = "file:./demo.db"');
+  .replace(/provider\s+=\s+"postgresql"/, 'provider = "sqlite"')
+  .replace(/url\s+=\s+env\("DATABASE_URL"\)/, 'url      = "file:./demo.db"')
+  .replace(/\n\s*directUrl\s+=\s+env\("DATABASE_URL_UNPOOLED"\)/, "");
 
-if (!sqliteSchema.includes('provider = "sqlite"') || !sqliteSchema.includes("./generated/sqlite")) {
+if (!sqliteSchema.includes('provider = "sqlite"') || !sqliteSchema.includes("./generated/sqlite") || sqliteSchema.includes("directUrl")) {
   throw new Error("Could not derive the SQLite demo schema from prisma/schema.prisma");
 }
 
@@ -27,21 +28,34 @@ const run = (command, args, extraEnv = {}) => {
   execFileSync(command, args, { stdio: "inherit", env: { ...env, ...extraEnv }, cwd: root });
 };
 
-run("npx", ["prisma", "generate"]);
-
 const migrateUrl = [
   process.env.DATABASE_URL_UNPOOLED,
+  process.env.LA_GYM_APP_DATABASE_URL_UNPOOLED,
   process.env.POSTGRES_URL_NON_POOLING,
+  process.env.LA_GYM_APP_POSTGRES_URL_NON_POOLING,
   process.env.DATABASE_URL,
+  process.env.LA_GYM_APP_DATABASE_URL,
+  process.env.LA_GYM_APP_POSTGRES_URL,
   process.env.POSTGRES_URL,
+  process.env.LA_GYM_APP_POSTGRES_PRISMA_URL,
   process.env.POSTGRES_PRISMA_URL,
 ].map((value) => (value || "").trim()).find((value) => value.startsWith("postgres")) || "";
 
-if (migrateUrl) {
-  run("npx", ["prisma", "db", "push", "--skip-generate"], { DATABASE_URL: migrateUrl });
-  run("npx", ["tsx", "scripts/ensure-live.ts"], { DATABASE_URL: migrateUrl });
-}
+const generateEnv = migrateUrl
+  ? { DATABASE_URL: migrateUrl, DATABASE_URL_UNPOOLED: migrateUrl }
+  : {
+      DATABASE_URL: process.env.DATABASE_URL || "postgresql://127.0.0.1:5432/lagym",
+      DATABASE_URL_UNPOOLED: process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || "postgresql://127.0.0.1:5432/lagym",
+    };
+
+run("npx", ["prisma", "generate"], generateEnv);
 run("npx", ["prisma", "generate", "--schema", "prisma/schema.sqlite.prisma"]);
+
+if (migrateUrl) {
+  const prismaEnv = { DATABASE_URL: migrateUrl, DATABASE_URL_UNPOOLED: migrateUrl };
+  run("npx", ["prisma", "db", "push", "--skip-generate"], prismaEnv);
+  run("npx", ["tsx", "scripts/ensure-live.ts"], prismaEnv);
+}
 
 for (const file of [demoDb, `${demoDb}-journal`, `${demoDb}-wal`, `${demoDb}-shm`]) {
   fs.rmSync(file, { force: true });

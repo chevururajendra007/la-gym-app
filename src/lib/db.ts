@@ -29,7 +29,10 @@ function createClient(): PrismaClient {
   const log = process.env.NODE_ENV === "development" ? (["error", "warn"] as const) : (["error"] as const);
   if (!isDemoStore()) {
     applyDatabaseUrl("runtime");
-    return new PrismaClient({ log: [...log] });
+    return new PrismaClient({
+      log: [...log],
+      datasources: { db: { url: process.env.DATABASE_URL } },
+    });
   }
   return new DemoPrismaClient({
     datasources: { db: { url: demoDatabaseUrl() } },
