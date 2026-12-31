@@ -14,10 +14,17 @@ import {
   type Pending,
 } from "./tools";
 
+export type CoachCard = {
+  kind: "plan" | "sets" | "meal" | "macros" | "safety";
+  title: string;
+  lines: string[];
+};
+
 export type CoachReply = {
   reply: string;
   pending: Pending | null;
   links: { href: string; label: string }[];
+  cards?: CoachCard[];
 };
 
 function yes(text: string) {

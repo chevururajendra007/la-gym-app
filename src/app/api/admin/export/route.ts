@@ -14,7 +14,7 @@ function csv(body: string, filename: string) {
 
 export async function GET(request: Request) {
   const user = await currentUser();
-  if (!user || !isAdminRole(user.role)) {
+  if (!user || !user.active || !isAdminRole(user.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   const kind = new URL(request.url).searchParams.get("kind") || "members";

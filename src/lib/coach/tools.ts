@@ -358,6 +358,7 @@ export async function extendMembership(userId: string, planId: string) {
     where: { userId },
     update: {
       status: "ACTIVE",
+      tier: plan.tier === "PREMIUM" ? "PREMIUM" : "MONTHLY",
       planId,
       startDate: stillActive && membership?.startDate ? membership.startDate : now,
       endDate: addMonths(endBase, plan.months),
@@ -365,6 +366,7 @@ export async function extendMembership(userId: string, planId: string) {
     create: {
       userId,
       status: "ACTIVE",
+      tier: plan.tier === "PREMIUM" ? "PREMIUM" : "MONTHLY",
       planId,
       startDate: now,
       endDate: addMonths(now, plan.months),

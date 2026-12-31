@@ -88,7 +88,9 @@ Never diagnose. If they mention pain or injury, tell them to see a doctor and of
 Booking, cancelling and payment claims must use the preview tools and then wait. Do not tell them it is already booked or paid.
 Logging a clearly stated set is allowed with log_workout.
 Do not claim food cures disease.
-The app's language toggle is currently ${lang}.`;
+The app's language toggle is currently ${lang}.
+Return JSON only, with this shape: {"reply":"short answer","cards":[{"kind":"plan|sets|meal|macros|safety","title":"...","lines":["..."]}]}.
+Use cards for a workout plan, sets and reps, meals, macros, and a safety note. If there is nothing to card, use an empty cards array.`;
 }
 
 function qwenBase() {
@@ -96,6 +98,20 @@ function qwenBase() {
   if (!raw) return "";
   if (raw.endsWith("/v1")) return raw;
   return `${raw}/v1`;
+}
+
+function parseCoachJson(raw: string, pending: Pending | null): CoachReply {
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = JSON.parse(raw.slice(start, end + 1)) as { reply?: string; cards?: CoachReply["cards"] };
+      if (parsed.reply) return { reply: parsed.reply, pending, links: [], cards: parsed.cards ?? [] };
+    } catch {
+      // Fall through to the plain reply.
+    }
+  }
+  return { reply: raw, pending, links: [], cards: [] };
 }
 
 export async function runCoach(input: {
@@ -188,7 +204,7 @@ async function llmLoop(userId: string, messages: ChatMessage[], lang: Lang, base
     if (!calls.length) {
       const reply = (message.content || "").trim();
       if (!reply) throw new Error("blank");
-      return { reply, pending, links: [] };
+      return parseCoachJson(reply, pending);
     }
     thread.push({ role: "assistant", content: message.content || "", tool_calls: calls });
     for (const call of calls) {

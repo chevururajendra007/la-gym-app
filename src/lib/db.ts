@@ -2,11 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { PrismaClient as DemoPrismaClient } from "../../prisma/generated/sqlite";
+import { applyDatabaseUrl, runtimeDatabaseUrl } from "./database-url";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 export function isDemoStore() {
-  return process.env.LAGYM_DEMO === "1" || !process.env.DATABASE_URL;
+  return process.env.LAGYM_DEMO === "1" || !runtimeDatabaseUrl();
 }
 
 function demoDatabaseUrl() {
@@ -27,6 +28,7 @@ function demoDatabaseUrl() {
 function createClient(): PrismaClient {
   const log = process.env.NODE_ENV === "development" ? (["error", "warn"] as const) : (["error"] as const);
   if (!isDemoStore()) {
+    applyDatabaseUrl("runtime");
     return new PrismaClient({ log: [...log] });
   }
   return new DemoPrismaClient({

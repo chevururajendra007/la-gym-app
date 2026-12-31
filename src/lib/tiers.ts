@@ -22,7 +22,7 @@ export function canUseDiet(tier: Tier) {
 }
 
 export function canBookTrainer(tier: Tier) {
-  return tier === "PREMIUM" || tier === "TRIAL";
+  return tier === "PREMIUM";
 }
 
 export function canSeeWeeklyReport(tier: Tier) {

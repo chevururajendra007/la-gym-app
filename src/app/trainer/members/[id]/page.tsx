@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { trainerAssignPlanAction } from "@/lib/actions";
+import { trainerAssignPlanAction, trainerEditExerciseAction } from "@/lib/actions";
 import { requireTrainer } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { bmi } from "@/lib/nutrition";
@@ -17,6 +17,7 @@ export default async function TrainerMember({ params }: { params: Promise<{ id: 
       weights: { orderBy: { loggedAt: "desc" }, take: 8 },
       logs: { orderBy: { performedAt: "desc" }, take: 8 },
       checkins: { orderBy: { at: "desc" }, take: 8 },
+      plans: { where: { isTemplate: false }, orderBy: { createdAt: "desc" }, take: 1, include: { days: { include: { exercises: { orderBy: { order: "asc" } } }, orderBy: { order: "asc" } } } },
     },
   });
   if (!member || member.role !== "MEMBER") notFound();
@@ -28,6 +29,19 @@ export default async function TrainerMember({ params }: { params: Promise<{ id: 
         <button className="btn btn-gold" type="submit">{tx(lang, "Create workout plan", "వ్యాయామ ప్లాన్")}</button>
       </form>
       <p className="text-mute">{member.goal} · {member.level} · BMI {bmi(member.weightKg, member.heightCm) ?? "—"}</p>
+      <section className="card p-4">
+        <h2 className="text-xl font-bold">{tx(lang, "Exercise instructions", "వ్యాయామ సూచనలు")}</h2>
+        {(member.plans[0]?.days ?? []).flatMap((day) => day.exercises).map((exercise) => (
+          <form key={exercise.id} action={trainerEditExerciseAction} className="mt-3 grid gap-2">
+            <p className="font-bold">{exercise.nameEn}</p>
+            <input type="hidden" name="id" value={exercise.id} />
+            <input className="field" name="sets" type="number" defaultValue={exercise.sets} />
+            <input className="field" name="reps" defaultValue={exercise.reps} />
+            <textarea className="field" name="instruction" rows={2} defaultValue={exercise.instruction} placeholder="Instruction" />
+            <button className="btn btn-ghost" type="submit">{tx(lang, "Save exercise", "సేవ్")}</button>
+          </form>
+        ))}
+      </section>
       <section className="card p-4">
         <h2 className="text-xl font-bold">{tx(lang, "Recent training", "ఇటీవలి వ్యాయామం")}</h2>
         <ul className="mt-2 text-sm">

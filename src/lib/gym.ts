@@ -100,7 +100,7 @@ export function upiLink(upiId: string, amount: number) {
   return `upi://pay?${params.toString()}`;
 }
 
-export type Access = "full" | "trial" | "paywall" | "frozen" | "cancelled";
+export type Access = "full" | "trial" | "paywall" | "frozen" | "cancelled" | "free";
 
 export function membershipAccess(m: {
   status: string;
@@ -112,6 +112,7 @@ export function membershipAccess(m: {
   const now = Date.now();
   if (m.status === "FROZEN") return "frozen";
   if (m.status === "CANCELLED") return "cancelled";
+  if (m.status === "FREE") return "free";
   if (m.status === "TRIAL") {
     if (m.trialEndsAt && m.trialEndsAt.getTime() > now) return "trial";
     return "paywall";
@@ -125,5 +126,5 @@ export function membershipAccess(m: {
 }
 
 export function canTrain(access: Access) {
-  return access === "full" || access === "trial";
+  return access === "full" || access === "trial" || access === "free";
 }

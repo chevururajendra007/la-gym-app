@@ -8,7 +8,7 @@ const schema = z.object({ planId: z.string().min(1) });
 
 export async function POST(request: Request) {
   const user = await currentUser();
-  if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  if (!user || !user.active) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   if (!razorpayReady()) return NextResponse.json({ error: "Razorpay is not configured." }, { status: 503 });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Choose a plan." }, { status: 400 });

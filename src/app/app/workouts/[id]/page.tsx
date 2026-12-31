@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { Paywall, VideoFrame } from "@/components/media";
+import { Paywall } from "@/components/media";
 import { prisma } from "@/lib/db";
 import { canTrain, membershipAccess } from "@/lib/gym";
 import { getLang } from "@/lib/lang";
@@ -28,21 +28,13 @@ export default async function WorkoutDetail({ params }: { params: Promise<{ id: 
           <ul className="mt-3 flex flex-col gap-3">
             {day.exercises.map((exercise) => {
               const photo = exercise.equipment?.photo;
-              const videoUrl = exercise.videoUrl || exercise.equipment?.videoUrl || "";
-              const videoTitle = exercise.videoTitle || exercise.equipment?.videoTitle || exercise.nameEn;
-              const channel = exercise.videoChannel || exercise.equipment?.videoChannel || "";
               return (
                 <li key={exercise.id} className="card overflow-hidden">
                   {photo ? <img src={photo} alt={lang === "te" ? exercise.nameTe : exercise.nameEn} className="h-44 w-full object-cover" /> : null}
                   <div className="p-4">
                     <h3 className="text-xl font-bold">{lang === "te" ? exercise.nameTe : exercise.nameEn}</h3>
                     <p className="text-gold">{exercise.sets} × {exercise.reps}{exercise.restSec ? ` · ${exercise.restSec}s` : ""}</p>
-                    {videoUrl ? (
-                      <div className="mt-3">
-                        <p className="mb-1 text-sm text-mute">{videoTitle} · {channel}</p>
-                        <VideoFrame url={videoUrl} title={videoTitle} />
-                      </div>
-                    ) : null}
+                    {exercise.instruction ? <p className="mt-2 text-sm">{exercise.instruction}</p> : null}
                   </div>
                 </li>
               );

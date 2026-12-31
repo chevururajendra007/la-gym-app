@@ -29,10 +29,17 @@ const run = (command, args, extraEnv = {}) => {
 
 run("npx", ["prisma", "generate"]);
 
-const databaseUrl = process.env.DATABASE_URL || "";
-if (databaseUrl.startsWith("postgres")) {
-  run("npx", ["prisma", "db", "push", "--skip-generate"]);
-  run("npx", ["tsx", "scripts/ensure-live.ts"]);
+const migrateUrl = [
+  process.env.DATABASE_URL_UNPOOLED,
+  process.env.POSTGRES_URL_NON_POOLING,
+  process.env.DATABASE_URL,
+  process.env.POSTGRES_URL,
+  process.env.POSTGRES_PRISMA_URL,
+].map((value) => (value || "").trim()).find((value) => value.startsWith("postgres")) || "";
+
+if (migrateUrl) {
+  run("npx", ["prisma", "db", "push", "--skip-generate"], { DATABASE_URL: migrateUrl });
+  run("npx", ["tsx", "scripts/ensure-live.ts"], { DATABASE_URL: migrateUrl });
 }
 run("npx", ["prisma", "generate", "--schema", "prisma/schema.sqlite.prisma"]);
 

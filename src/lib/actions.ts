@@ -18,6 +18,7 @@ import { canUseDiet, tierOf } from "./tiers";
 import { memberPlan } from "./plans";
 import { KITCHEN, orderMessage, quoteLines } from "./kitchen";
 import { pricedMenu } from "./menu";
+import { formId, formText } from "./validate";
 import { saveBuiltPlan } from "./plans";
 import { getSettings } from "./settings";
 
@@ -27,8 +28,8 @@ function safeNext(value: FormDataEntryValue | null, fallback: string) {
 }
 
 export async function loginAction(formData: FormData) {
-  const ident = String(formData.get("ident") || "").trim();
-  const password = String(formData.get("password") || "");
+  const ident = formText(formData, "ident", 120);
+  const password = formText(formData, "password", 120);
   if (!rateLimit(`login:${ident.toLowerCase()}`, 8, 10 * 60 * 1000)) redirect("/login?error=rate");
   const phone = normalizePhone(ident);
   const user = await prisma.user.findFirst({
@@ -54,6 +55,7 @@ export async function signupAction(formData: FormData) {
   const emailRaw = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
   const goal = String(formData.get("goal") || "HEALTH");
+  const planChoice = String(formData.get("planChoice") || "TRIAL");
   if (name.length < 2 || !phone || password.length < 6) redirect("/signup?error=1");
   const exists = await prisma.user.findFirst({
     where: { OR: [{ phone }, ...(emailRaw ? [{ email: emailRaw }] : [])] },
@@ -72,11 +74,13 @@ export async function signupAction(formData: FormData) {
       membershipCode: `LG-${phone}`,
       goal: ["FAT_LOSS", "MUSCLE", "STRENGTH", "HEALTH"].includes(goal) ? goal : "HEALTH",
       membership: {
-        create: {
-          status: "TRIAL",
-          tier: "TRIAL",
-          trialEndsAt: new Date(Date.now() + trialDays * 86400000),
-        },
+        create: planChoice === "FREE"
+          ? { status: "FREE", tier: "FREE" }
+          : {
+              status: "TRIAL",
+              tier: "TRIAL",
+              trialEndsAt: new Date(Date.now() + trialDays * 86400000),
+            },
       },
     },
   });
@@ -418,7 +422,7 @@ export async function appointmentDecisionAction(formData: FormData) {
 
 export async function saveEquipmentAction(formData: FormData) {
   await requireAdmin();
-  const id = String(formData.get("id") || "");
+  const id = formId(formData);
   await prisma.equipment.update({
     where: { id },
     data: {
@@ -693,6 +697,57 @@ export async function trainerAssignPlanAction(formData: FormData) {
   await saveBuiltPlan(member.id, built, false);
   await audit(trainer.id, "trainer.plan", userId);
   redirect(`/trainer/members/${userId}?saved=1`);
+}
+
+export async function trainerEditExerciseAction(formData: FormData) {
+  await requireTrainer();
+  const id = String(formData.get("id") || "");
+  const sets = Math.round(Number(formData.get("sets") || 0));
+  const reps = String(formData.get("reps") || "").trim().slice(0, 20);
+  const instruction = String(formData.get("instruction") || "").trim().slice(0, 400);
+  if (!id || sets < 1 || sets > 12 || !reps) redirect("/trainer");
+  const exercise = await prisma.workoutExercise.findUnique({ where: { id }, include: { day: { include: { plan: true } } } });
+  if (!exercise?.day.plan.userId) redirect("/trainer");
+  await prisma.workoutExercise.update({ where: { id }, data: { sets, reps, instruction } });
+  redirect(`/trainer/members/${exercise.day.plan.userId}?saved=1`);
+}
+
+export async function saveRecipeAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") || "").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+  const nameEn = String(formData.get("nameEn") || "").trim();
+  if (id.length < 2 || nameEn.length < 2) redirect("/admin/nutrition?error=1");
+  let photoUrl = String(formData.get("photoUrl") || "");
+  const file = formData.get("photo");
+  if (file instanceof File && file.size > 0) {
+    if (!storageReady()) redirect("/admin/nutrition?error=storage");
+    photoUrl = await storeUpload(file, "recipes");
+  }
+  const data = {
+    nameEn,
+    diet: String(formData.get("diet") || "veg"),
+    minutes: Math.max(1, Math.round(Number(formData.get("minutes") || 10))),
+    costInr: Math.max(0, Math.round(Number(formData.get("costInr") || 0))),
+    calories: Math.max(0, Math.round(Number(formData.get("calories") || 0))),
+    protein: Math.max(0, Math.round(Number(formData.get("protein") || 0))),
+    carbs: Math.max(0, Math.round(Number(formData.get("carbs") || 0))),
+    fat: Math.max(0, Math.round(Number(formData.get("fat") || 0))),
+    ingredients: String(formData.get("ingredients") || ""),
+    steps: String(formData.get("steps") || ""),
+    photoUrl,
+    active: formData.get("active") !== "off",
+  };
+  await prisma.recipe.upsert({ where: { id }, update: data, create: { id, ...data } });
+  await audit(admin.id, "recipe.save", id);
+  redirect("/admin/nutrition?saved=1");
+}
+
+export async function deleteRecipeAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") || "");
+  if (id) await prisma.recipe.delete({ where: { id } }).catch(() => undefined);
+  await audit(admin.id, "recipe.delete", id);
+  redirect("/admin/nutrition");
 }
 
 export async function trainerReplyAction(formData: FormData) {

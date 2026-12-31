@@ -14,6 +14,23 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
   const query = await searchParams;
   const tier = tierOf(user.membership, user.role);
   const latest = await prisma.dietPlan.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
+  const storedRecipes = await prisma.recipe.findMany({ where: { active: true }, orderBy: { nameEn: "asc" } });
+  const recipes = storedRecipes.length
+    ? storedRecipes.map((recipe) => ({
+        id: recipe.id,
+        nameEn: recipe.nameEn,
+        diet: recipe.diet,
+        minutes: recipe.minutes,
+        costInr: recipe.costInr,
+        calories: recipe.calories,
+        protein: recipe.protein,
+        carbs: recipe.carbs,
+        fat: recipe.fat,
+        ingredients: recipe.ingredients.split(",").map((part) => part.trim()).filter(Boolean),
+        steps: recipe.steps.split(".").map((part) => part.trim()).filter(Boolean),
+        photoUrl: recipe.photoUrl,
+      }))
+    : RECIPES.map((recipe) => ({ ...recipe, photoUrl: "" }));
   const plan = latest?.body as { meals?: { slot: string; name: string; calories: number; protein: number }[]; totals?: { calories: number; protein: number; carbs: number; fat: number; costInr: number } } | null;
   const calories = calorieTarget(user);
   const protein = proteinTarget(user.weightKg, user.goal);
@@ -46,9 +63,9 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
         <h2 className="text-2xl font-bold">{tx(lang, "Recipes", "వంటకాలు")}</h2>
         <p className="text-sm text-mute">{tx(lang, "No dish photo is shown unless it is a real Sharvai poster crop. These recipes use a labelled placeholder.", "షార్వాయ్ పోస్టర్ క్రాప్ లేకపోతే ఫోటో చూపించము.")}</p>
         <ul className="mt-3 grid gap-3">
-          {RECIPES.map((recipe) => (
+          {recipes.map((recipe) => (
             <li key={recipe.id} className="card p-4">
-              <div className="flex h-28 items-center justify-center rounded-xl border border-line text-sm text-mute">{tx(lang, "Food photo coming soon", "ఫుడ్ ఫోటో త్వరలో")}</div>
+              {recipe.photoUrl ? <img src={recipe.photoUrl} alt={recipe.nameEn} className="h-28 w-full rounded-xl object-cover" /> : <div className="flex h-28 items-center justify-center rounded-xl border border-line text-sm text-mute">{tx(lang, "Food photo coming soon", "ఫుడ్ ఫోటో త్వరలో")}</div>}
               <h3 className="mt-3 text-xl font-bold">{recipe.nameEn}</h3>
               <p className="text-sm text-mute">{recipe.diet} · {recipe.minutes} min · about ₹{recipe.costInr}</p>
               <p className="mt-1 text-sm">{recipe.calories} kcal · P {recipe.protein}g · C {recipe.carbs}g · F {recipe.fat}g</p>

@@ -31,6 +31,17 @@ export async function GET(request: Request) {
     const kind = schedule.includes(left) ? `expiry-${left}` : left < 0 && schedule.includes(-1) ? "expiry-after" : "";
     if (!kind) continue;
 
+    const template = (await prisma.setting.findUnique({ where: { key: "reminderTemplate" } }))?.value
+      || "Hello {name}, your {plan} ends on {expiry}. Amount due {amount}. Pay by UPI {upiId}.";
+    const upiId = (await prisma.setting.findUnique({ where: { key: "upiId" } }))?.value || "8374833118@ybl";
+    const plan = membership.planId ? await prisma.plan.findUnique({ where: { id: membership.planId } }) : null;
+    const message = template
+      .replaceAll("{name}", membership.user.name)
+      .replaceAll("{plan}", plan?.nameEn || (membership.status === "TRIAL" ? "trial" : "membership"))
+      .replaceAll("{expiry}", end.toISOString().slice(0, 10))
+      .replaceAll("{amount}", plan ? `₹${plan.priceInr}` : "₹0")
+      .replaceAll("{upiId}", upiId);
+
     const channels = ["in-app"];
     if (process.env.RESEND_API_KEY) channels.push("email");
     if (process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) channels.push("whatsapp");
@@ -51,7 +62,7 @@ export async function GET(request: Request) {
             from: "La Gym <reminders@lagym.in>",
             to: [membership.user.email],
             subject: "La Gym membership reminder",
-            text: `${membership.user.name}: ${kind}`,
+            text: message,
           }),
         });
         await prisma.reminderLog.updateMany({
@@ -67,7 +78,7 @@ export async function GET(request: Request) {
             messaging_product: "whatsapp",
             to: `91${membership.user.phone}`,
             type: "text",
-            text: { body: `${membership.user.name}: ${kind}` },
+            text: { body: message },
           }),
         });
         await prisma.reminderLog.updateMany({
@@ -81,8 +92,8 @@ export async function GET(request: Request) {
             type: "MEMBERSHIP",
             titleEn: "Membership reminder",
             titleTe: "సభ్యత్వ రిమైండర్",
-            bodyEn: `${membership.user.name}: ${kind}`,
-            bodyTe: `${membership.user.name}: ${kind}`,
+            bodyEn: message,
+            bodyTe: message,
             href: "/app/pay",
           },
         });

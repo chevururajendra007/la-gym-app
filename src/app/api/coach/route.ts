@@ -76,5 +76,11 @@ export async function POST(request: Request) {
     lang: parsed.data.lang,
     confirm: (parsed.data.confirm ?? null) as Pending | null,
   });
-  return NextResponse.json(result);
+  const latest = [...parsed.data.messages].reverse().find((message) => message.role === "user")?.content ?? "";
+  const { cardsFor } = await import("@/lib/coach/cards");
+  const cards = result.cards?.length ? result.cards : await cardsFor(user.id, latest);
+  if (latest.trim().length >= 8) {
+    await prisma.aiMemory.create({ data: { userId: user.id, note: latest.trim().slice(0, 240) } });
+  }
+  return NextResponse.json({ ...result, cards });
 }

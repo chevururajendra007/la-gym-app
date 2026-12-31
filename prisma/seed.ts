@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { EQUIPMENT, VIDEOS, buildPersonal, buildTemplate, type VideoKey } from "../src/lib/catalog";
 import { profileFor } from "../src/lib/equipment-profiles";
 import { EXERCISES } from "../src/lib/exercises";
+import { RECIPES } from "../src/lib/recipes";
 import { prisma } from "../src/lib/db";
 import { saveBuiltPlan } from "../src/lib/plans";
 
@@ -83,6 +84,21 @@ async function main() {
   });
 
   await prisma.exercise.createMany({ data: EXERCISES });
+  await prisma.recipe.createMany({
+    data: RECIPES.map((recipe) => ({
+      id: recipe.id,
+      nameEn: recipe.nameEn,
+      diet: recipe.diet,
+      minutes: recipe.minutes,
+      costInr: recipe.costInr,
+      calories: recipe.calories,
+      protein: recipe.protein,
+      carbs: recipe.carbs,
+      fat: recipe.fat,
+      ingredients: recipe.ingredients.join(", "),
+      steps: recipe.steps.join(". "),
+    })),
+  });
 
   const prices = await Promise.all(
     [

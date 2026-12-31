@@ -9,7 +9,8 @@ type Pending = {
   type: string;
   [key: string]: unknown;
 };
-type Reply = { reply: string; pending: Pending | null; links: { href: string; label: string }[] };
+type Card = { kind: string; title: string; lines: string[] };
+type Reply = { reply: string; pending: Pending | null; links: { href: string; label: string }[]; cards?: Card[] };
 
 export function CoachChat({ lang, name }: { lang: Lang; name: string }) {
   const [messages, setMessages] = useState<Msg[]>([
@@ -25,6 +26,7 @@ export function CoachChat({ lang, name }: { lang: Lang; name: string }) {
   const [text, setText] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cards, setCards] = useState<Card[]>([]);
 
   async function send(nextMessages: Msg[], confirm?: Pending | null) {
     setBusy(true);
@@ -38,6 +40,7 @@ export function CoachChat({ lang, name }: { lang: Lang; name: string }) {
       const data = (await response.json()) as Reply;
       setMessages((current) => [...current, { role: "assistant", content: data.reply || tx(lang, "Try again in a moment.", "కాసేపు తర్వాత మళ్లీ ప్రయత్నించండి.") }]);
       setPending(data.pending);
+      setCards(data.cards ?? []);
       if (data.links?.length) {
         setMessages((current) => [
           ...current,
@@ -64,6 +67,16 @@ export function CoachChat({ lang, name }: { lang: Lang; name: string }) {
           </p>
         ))}
       </div>
+      {cards.length ? (
+        <div className="grid gap-2">
+          {cards.map((card) => (
+            <article key={card.kind + card.title} className="card p-3">
+              <p className="text-sm font-bold text-gold">{card.title}</p>
+              <ul className="mt-1 text-sm">{card.lines.map((line) => <li key={line}>{line}</li>)}</ul>
+            </article>
+          ))}
+        </div>
+      ) : null}
       {pending ? (
         <div className="card flex gap-2 p-3">
           <button className="btn btn-gold flex-1" type="button" disabled={busy} onClick={() => send(messages, pending)}>

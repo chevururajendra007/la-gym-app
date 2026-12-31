@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { profileFor } from "../src/lib/equipment-profiles";
 import { EXERCISES } from "../src/lib/exercises";
+import { RECIPES } from "../src/lib/recipes";
 
 const prisma = new PrismaClient();
 
@@ -110,7 +111,27 @@ async function main() {
     data: { tier: "MONTHLY" },
   });
 
-  console.log("Live gym tenant is ready. Existing members were kept.");
+  for (const recipe of RECIPES) {
+    await prisma.recipe.upsert({
+      where: { id: recipe.id },
+      update: {},
+      create: {
+        id: recipe.id,
+        nameEn: recipe.nameEn,
+        diet: recipe.diet,
+        minutes: recipe.minutes,
+        costInr: recipe.costInr,
+        calories: recipe.calories,
+        protein: recipe.protein,
+        carbs: recipe.carbs,
+        fat: recipe.fat,
+        ingredients: recipe.ingredients.join(", "),
+        steps: recipe.steps.join(". "),
+      },
+    });
+  }
+
+  console.log("Database tenant is ready. Existing members were kept.");
 }
 
 main()

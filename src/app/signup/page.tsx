@@ -31,7 +31,12 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
             <option value="STRENGTH">{tx(lang, "Strength", "బలం")}</option>
             <option value="HEALTH">{tx(lang, "General health", "మొత్తం ఆరోగ్యం")}</option>
           </select>
-          <button className="btn btn-gold" type="submit">{tx(lang, "Create my trial", "ట్రయల్ తెరువు")}</button>
+          <label className="label" htmlFor="planChoice">{tx(lang, "Start as", "ఎలా మొదలు")}</label>
+          <select className="field" id="planChoice" name="planChoice" defaultValue="TRIAL">
+            <option value="TRIAL">{tx(lang, "Trial", "ట్రయల్")}</option>
+            <option value="FREE">{tx(lang, "Free, no trial", "ఉచితం, ట్రయల్ లేదు")}</option>
+          </select>
+          <button className="btn btn-gold" type="submit">{tx(lang, "Create account", "ఖాతా తెరువు")}</button>
         </form>
       </main>
     </div>
