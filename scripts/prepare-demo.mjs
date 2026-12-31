@@ -15,9 +15,11 @@ const sqliteSchema = schema
   )
   .replace(/provider\s+=\s+"postgresql"/, 'provider = "sqlite"')
   .replace(/url\s+=\s+env\("DATABASE_URL"\)/, 'url      = "file:./demo.db"')
-  .replace(/\n\s*directUrl\s+=\s+env\("DATABASE_URL_UNPOOLED"\)/, "");
+  .replace(/\n\s*directUrl\s+=\s+env\("DATABASE_URL_UNPOOLED"\)/, "")
+  .replace(/\n\s*schemas\s+=\s+\["lagym"\]/, "")
+  .replace(/\n\s*@@schema\("lagym"\)/g, "");
 
-if (!sqliteSchema.includes('provider = "sqlite"') || !sqliteSchema.includes("./generated/sqlite") || sqliteSchema.includes("directUrl")) {
+if (!sqliteSchema.includes('provider = "sqlite"') || !sqliteSchema.includes("./generated/sqlite") || sqliteSchema.includes("directUrl") || sqliteSchema.includes("@@schema")) {
   throw new Error("Could not derive the SQLite demo schema from prisma/schema.prisma");
 }
 

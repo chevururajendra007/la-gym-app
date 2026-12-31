@@ -6,6 +6,7 @@ datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DATABASE_URL_UNPOOLED")
+  schemas   = ["lagym"]
 }
 
 model Gym {
@@ -22,6 +23,7 @@ model Gym {
   kitchenOn     Boolean  @default(true)
   createdAt     DateTime @default(now())
   users         User[]
+  @@schema("lagym")
 }
 
 model User {
@@ -66,6 +68,7 @@ model User {
   feedback        Feedback[]
   dietPlans       DietPlan[]
   aiUsage         AiUsage[]
+  @@schema("lagym")
 }
 
 model Membership {
@@ -80,6 +83,7 @@ model Membership {
   startDate   DateTime?
   endDate     DateTime?
   note        String    @default("")
+  @@schema("lagym")
 }
 
 model Plan {
@@ -95,6 +99,7 @@ model Plan {
   benefitsEn  String       @default("")
   memberships Membership[]
   payments    Payment[]
+  @@schema("lagym")
 }
 
 model Equipment {
@@ -122,6 +127,7 @@ model Equipment {
   safetyEn        String            @default("")
   exercises       WorkoutExercise[]
   logs            WorkoutLog[]
+  @@schema("lagym")
 }
 
 model Exercise {
@@ -144,6 +150,7 @@ model Exercise {
   demoLicense   String   @default("")
   demoStatus    String   @default("placeholder")
   sort          Int      @default(0)
+  @@schema("lagym")
 }
 
 model WorkoutPlan {
@@ -159,6 +166,7 @@ model WorkoutPlan {
   summaryTe  String       @default("")
   createdAt  DateTime     @default(now())
   days       WorkoutDay[]
+  @@schema("lagym")
 }
 
 model WorkoutDay {
@@ -169,6 +177,7 @@ model WorkoutDay {
   nameEn    String
   nameTe    String
   exercises WorkoutExercise[]
+  @@schema("lagym")
 }
 
 model WorkoutExercise {
@@ -187,6 +196,7 @@ model WorkoutExercise {
   videoTitle   String     @default("")
   videoChannel String     @default("")
   instruction  String     @default("")
+  @@schema("lagym")
 }
 
 model WorkoutLog {
@@ -202,6 +212,7 @@ model WorkoutLog {
   weightKg    Float      @default(0)
   source      String     @default("app")
   performedAt DateTime   @default(now())
+  @@schema("lagym")
 }
 
 model WeightLog {
@@ -210,6 +221,7 @@ model WeightLog {
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   weightKg Float
   loggedAt DateTime @default(now())
+  @@schema("lagym")
 }
 
 model WaterLog {
@@ -218,6 +230,7 @@ model WaterLog {
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   ml       Int
   loggedAt DateTime @default(now())
+  @@schema("lagym")
 }
 
 model Appointment {
@@ -229,6 +242,7 @@ model Appointment {
   note      String   @default("")
   status    String   @default("PENDING")
   createdAt DateTime @default(now())
+  @@schema("lagym")
 }
 
 model Payment {
@@ -245,6 +259,7 @@ model Payment {
   razorpayPaymentId  String    @default("")
   createdAt          DateTime  @default(now())
   confirmedAt        DateTime?
+  @@schema("lagym")
 }
 
 model CheckIn {
@@ -254,6 +269,7 @@ model CheckIn {
   at     DateTime @default(now())
 
   @@index([at])
+  @@schema("lagym")
 }
 
 model KitchenOrder {
@@ -275,6 +291,7 @@ model KitchenOrder {
   note        String   @default("")
   status      String   @default("NEW")
   createdAt   DateTime @default(now())
+  @@schema("lagym")
 }
 
 model Notification {
@@ -287,11 +304,13 @@ model Notification {
   href      String
   read      Boolean  @default(false)
   createdAt DateTime @default(now())
+  @@schema("lagym")
 }
 
 model Setting {
   key   String @id
   value String
+  @@schema("lagym")
 }
 
 model AuditLog {
@@ -300,6 +319,7 @@ model AuditLog {
   action    String
   detail    String   @default("")
   createdAt DateTime @default(now())
+  @@schema("lagym")
 }
 
 model ReminderLog {
@@ -312,6 +332,7 @@ model ReminderLog {
   createdAt DateTime @default(now())
 
   @@unique([userId, kind, channel])
+  @@schema("lagym")
 }
 
 model AiMemory {
@@ -320,6 +341,7 @@ model AiMemory {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   note      String
   createdAt DateTime @default(now())
+  @@schema("lagym")
 }
 
 model ProteinLog {
@@ -328,6 +350,7 @@ model ProteinLog {
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   grams    Int
   loggedAt DateTime @default(now())
+  @@schema("lagym")
 }
 
 model Feedback {
@@ -337,6 +360,7 @@ model Feedback {
   body      String
   reply     String   @default("")
   createdAt DateTime @default(now())
+  @@schema("lagym")
 }
 
 model DietPlan {
@@ -346,6 +370,7 @@ model DietPlan {
   title     String
   body      Json
   createdAt DateTime @default(now())
+  @@schema("lagym")
 }
 
 model Recipe {
@@ -362,6 +387,7 @@ model Recipe {
   steps       String
   photoUrl    String  @default("")
   active      Boolean @default(true)
+  @@schema("lagym")
 }
 
 model MenuPrice {
@@ -369,6 +395,7 @@ model MenuPrice {
   nameEn   String
   priceInr Int
   active   Boolean @default(true)
+  @@schema("lagym")
 }
 
 model AiUsage {
@@ -379,4 +406,5 @@ model AiUsage {
   count  Int    @default(0)
 
   @@unique([userId, day])
+  @@schema("lagym")
 }
